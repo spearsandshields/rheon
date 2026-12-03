@@ -36,8 +36,8 @@ thread_local! {
 }
 
 /// What an evaluation noted of the nodes of its expression, by their numbers: those of name
-/// resolution ([super::Resolved::nodes]); and of the nodes of the text of its context, by their
-/// numbers with [CONTEXT].
+/// resolution; and of the nodes of the text of its context, by their numbers with a mark that
+/// tells the two texts apart.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Seen {
   notes: Notes,
