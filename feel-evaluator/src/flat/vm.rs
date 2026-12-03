@@ -1033,6 +1033,19 @@ impl<'p> Vm<'p> {
     }
   }
 
+  /// The value of the entry `name` of the innermost context literal around the position of the
+  /// run that has such an entry, when the entry has its value.
+  fn valued_at_home(&self, name: &Name) -> Option<Value> {
+    let mut home = self.home();
+    while let Some(entries) = home {
+      if entries.has(name) {
+        return entries.entry(name);
+      }
+      home = entries.parent().cloned();
+    }
+    None
+  }
+
   /// The value of `name` in the homes of `function`, innermost first: the entry of a context
   /// literal that the function is written in, when the entry has its value.
   fn at_home(&self, function: &FunctionDefinition, name: &Name) -> Option<Value> {
@@ -1590,8 +1603,10 @@ impl<'p> Vm<'p> {
   /// that its body reads: the value of the name, with the number of its segments; or, when the
   /// innermost scope that has the first segment has not the others, the value of the first
   /// segment alone, with 1, so that the body reads the name there (it has no value) and not in a
-  /// scope further out. An entry of a context literal is not kept so: the body reads it where
-  /// the function is written, when the entry has its value.
+  /// scope further out. Of an entry of a context literal the first segment is kept when the
+  /// entry has its value: the body reads the entry where the function is written while the
+  /// evaluation runs, and what was kept after it (a function of the context of a host outlives
+  /// the evaluation of that context). An entry that has no value yet is not kept.
   #[cold]
   #[inline(never)]
   fn captured(&self, region: u32, first: u32, segments: &[Name]) -> Option<(usize, Value)> {
@@ -1612,7 +1627,11 @@ impl<'p> Vm<'p> {
           layout.find(first, visible).map(|place| {
             let value = vm.place(act, place);
             let found = search_in(&value, &segments[1..]);
-            (found, (layout.kind != LayoutKind::Context).then_some(value))
+            let first = match layout.kind {
+              LayoutKind::Context => vm.valued_at_home(head),
+              _ => Some(value),
+            };
+            (found, first)
           })
         }
         RegionKind::Item { record } => {

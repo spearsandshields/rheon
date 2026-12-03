@@ -114,8 +114,18 @@ impl ClosureBuilder {
       AstNode::ParameterTypes(lhs) => self.visit_list(lhs, path_level),
       AstNode::Descendant(lhs, _) => self.visit_1(lhs, path_level),
       AstNode::Path(lhs, rhs) => {
+        // a path is a name when it starts with one (`a.b.c`). Any other base (`f(a).b`,
+        // `a[1].b`, `{k: a}.k`) is an expression of its own, whose names are read like those
+        // of any expression; the path is then no name
+        if !matches!(lhs.as_ref(), AstNode::Name(_) | AstNode::Path(..)) {
+          self.visit_1(lhs, 0);
+          return vec![];
+        }
         let mut parts = self.visit_1(rhs, path_level + 1);
         let mut name = self.visit_1(lhs, path_level + 1);
+        if name.is_empty() {
+          return vec![];
+        }
         parts.append(&mut name);
         if path_level == 0 {
           let mut closure_parts = parts.clone();

@@ -153,6 +153,37 @@ fn feel_context_literal() {
   assert_eq!(r["display"], "\"2026-10-17\"");
 }
 
+/// A function keeps the values of the names that its body reads where it is written, also
+/// of a name that is read under a path whose base is no name, and of an entry of a context
+/// whose value has no entries (a list, a date): it reads them after the loop, the invocation
+/// or the evaluation of the context that it was written in.
+#[test]
+fn a_function_keeps_the_names_it_reads_under_a_path() {
+  for (expression, expected) in [
+    ("{f: (for x in [[{v: 5}]] return function() x[1].v)[1], r: f()}.r", "5"),
+    ("{f: (for x in [5] return function() {r: x}.r)[1], r: f()}.r", "5"),
+    ("{f: (for x in [5] return function() string(x).length)[1], r: f()}.r", "null"),
+    ("{f: (function(x) function() {r: x}.r)(5), r: f()}.r", "5"),
+    ("{f: (function(x) function() [x, 1][1].y)({y: 7}), r: f()}.r", "7"),
+  ] {
+    assert_eq!(display(expression), expected, "{expression}");
+  }
+  // a function of a context of the context of the host, read after that context was evaluated
+  for (expression, context, expected) in [
+    ("book.fn()", "{loans: [{paid: false}], book: {loans: [{paid: true}], fn: function() loans.paid}}", "[true]"),
+    ("book.fn()", "{book: {loans: [{paid: 2}], fn: function() loans[1].paid}}", "2"),
+    ("book.fn()", "{book: {d: date(\"2020-01-02\"), fn: function() d.year}}", "2020"),
+    ("book.fn()", "{loans: [1], book: {loans: [2], fn: function() {r: loans}.r}}", "[2]"),
+    ("book.fn()", "{book: {loans: [2], fn: function() count(loans)}}", "1"),
+    // an entry that is a context is read as before
+    ("book.fn()", "{k: {v: 1}, book: {k: {v: 2}, fn: function() k.v}}", "2"),
+  ] {
+    let r = req(json!({"op": "evaluate", "expression": expression, "contextFormat": "feel", "context": context}));
+    assert_eq!(r["result"]["display"], expected, "{expression} in {context}");
+    assert_eq!(r["diagnostics"]["count"], 0, "{expression} in {context}: {r}");
+  }
+}
+
 #[test]
 fn bad_contexts() {
   let feel = |context: Json| req(json!({"op": "evaluate", "expression": "1", "contextFormat": "feel", "context": context}));
