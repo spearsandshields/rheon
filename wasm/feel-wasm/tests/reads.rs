@@ -344,3 +344,15 @@ fn found_in(response: &Json) -> Vec<String> {
   texts.sort();
   texts
 }
+
+#[test]
+fn a_function_read_as_a_value_reads_no_name_of_its_own() {
+  // the parameters of a function that is passed on are no names of the context: neither as
+  // names to give, nor as entries of the item of a filter that the function is written in
+  let no_context = call(json!({"op": "paths", "expression": "sort(l, function(a, b) a.x < b.x)"}));
+  assert_eq!(paths_of(&no_context), ["l*"]);
+  let context = "{loans: [{amount: 1}, {amount: 2}]}";
+  let expression = "loans[amount > count(sort([{k: 1}], function(p, q) p.k < q.k))]";
+  assert_eq!(paths_of(&written("paths", expression, context)), ["loans", "loans[]*", "loans[].amount*"]);
+  assert_eq!(shown(&written("evaluate", expression, context)), ["loans", "loans[]*", "loans[].amount*"]);
+}

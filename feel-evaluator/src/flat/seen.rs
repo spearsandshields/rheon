@@ -32,7 +32,7 @@ pub(crate) const CONTEXT: u32 = 1 << 31;
 type Notes = [Vec<u8>; 2];
 
 thread_local! {
-  static SEEN: RefCell<Option<Notes>> = const { RefCell::new(None) };
+  static SEEN: RefCell<Option<Seen>> = const { RefCell::new(None) };
 }
 
 /// What an evaluation noted of the nodes of its expression, by their numbers: those of name
@@ -41,13 +41,17 @@ thread_local! {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Seen {
   notes: Notes,
+  /// Whether the evaluation ran a program of an expression that notes
+  /// ([crate::prepare_seeing]). One that ran none noted nothing, and says of no part of the
+  /// expression that it did not run.
+  noting: bool,
 }
 
 impl Seen {
   /// Whether the evaluation evaluated the node `node`, one of those that a program compiled by
   /// [crate::prepare_seeing] notes.
   pub(crate) fn ran(&self, node: u32) -> bool {
-    self.notes(node) & RAN != 0
+    (!self.noting && place(node).0 == 0) || self.notes(node) & RAN != 0
   }
 
   /// What the reads of the node `node` found, of [NULL] and [MISSING]: over all its evaluations.
@@ -61,21 +65,37 @@ impl Seen {
   }
 }
 
+/// That the text of a context was evaluated with notes in the functions written in it
+/// ([crate::evaluate_seeing] gives it): what lets the reads of an evaluation leave out the parts
+/// of those functions that noted nothing ([crate::ContextText::new]).
+#[derive(Debug, Clone, Copy)]
+pub struct Noted(pub(crate) ());
+
 /// Runs `f`, an evaluation of a program compiled with [crate::prepare_seeing], and returns what
-/// it gives with what the evaluation ran. The notes of an evaluation around this one are put
-/// back when this one ends, also when it panics.
+/// it gives with what the evaluation ran. An `f` that runs no such program gives notes that
+/// leave nothing out. The notes of an evaluation around this one are put back when this one
+/// ends, also when it panics.
 pub fn seeing<T>(f: impl FnOnce() -> T) -> (T, Seen) {
-  struct Restore(Option<Notes>);
+  struct Restore(Option<Seen>);
   impl Drop for Restore {
     fn drop(&mut self) {
       SEEN.with(|seen| *seen.borrow_mut() = self.0.take());
     }
   }
-  let mut restore = Restore(SEEN.with(|seen| seen.borrow_mut().replace(Notes::default())));
+  let mut restore = Restore(SEEN.with(|seen| seen.borrow_mut().replace(Seen::default())));
   let result = f();
-  let notes = SEEN.with(|seen| std::mem::replace(&mut *seen.borrow_mut(), restore.0.take()));
+  let seen = SEEN.with(|seen| std::mem::replace(&mut *seen.borrow_mut(), restore.0.take()));
   std::mem::forget(restore);
-  (result, Seen { notes: notes.unwrap_or_default() })
+  (result, seen.unwrap_or_default())
+}
+
+/// A program of an expression that notes starts to run.
+pub(crate) fn noting() {
+  SEEN.with(|seen| {
+    if let Some(seen) = seen.borrow_mut().as_mut() {
+      seen.noting = true;
+    }
+  });
 }
 
 /// The text that the number `node` is of, and the number of the node in it.
@@ -96,9 +116,9 @@ pub(crate) fn active() -> bool {
 /// Adds `notes` to those of the node `node`.
 pub(crate) fn note(node: u32, notes: u8) {
   SEEN.with(|seen| {
-    if let Some(texts) = seen.borrow_mut().as_mut() {
+    if let Some(seen) = seen.borrow_mut().as_mut() {
       let (text, at) = place(node);
-      let all = &mut texts[text];
+      let all = &mut seen.notes[text];
       if all.len() <= at {
         all.resize(at + 1, 0);
       }

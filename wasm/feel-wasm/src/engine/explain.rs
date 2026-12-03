@@ -517,7 +517,10 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
           evaluator: prepare_traced(positioned.tree(), language, &tracing),
           seeing: None,
         };
-        let scoped = Scoped { scope: &scope, written: &written };
+        let scoped = Scoped {
+          scope: &scope,
+          given: Given::Data,
+        };
         let (answer, trace) = recording(plan, || answered(scoped, None, &program, error_mode, max_steps, warnings.clone(), started));
         match answer {
           // a limit that the evaluation which follows the nulls meets (the steps left) leaves
@@ -822,7 +825,8 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
       }
       // the names that the text of a node reads, by the node
       let mut typing = Typing::new(&scope);
-      typing.given(written.given());
+      let text = written.text();
+      typing.given(given_of(&text));
       let mut read: HashMap<usize, Vec<String>> = HashMap::new();
       let write_steps = |steps: &[Step], records: &mut String| {
         records.push('[');

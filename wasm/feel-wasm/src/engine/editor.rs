@@ -582,8 +582,9 @@ pub(super) fn syntax(mut req: Map<String, Json>, unread: Unread, started: Instan
   // with names in scope, they are all the names there are: another name is unknown
   let known = req.contains_key("outline") || req.contains_key("context") || unread.context.is_some();
   let (scope, outline, written) = scope_written(req, unread, dialect)?;
+  let text = written.text();
   let mut typing = Typing::new(&scope);
-  typing.given(written.given());
+  typing.given(given_of(&text));
   let schema = Schema::read(&mut typing, outline.as_ref())?;
   let syntax = parse_tolerant_start(&scope, &expression, dialect.rule());
   let places = Places::new(&expression);
@@ -2043,8 +2044,9 @@ pub(super) fn paths(mut req: Map<String, Json>, unread: Unread, started: Instant
   // with names in scope, a name that nothing gives is unknown; without, it is a name to give
   let known = req.contains_key("outline") || req.contains_key("context") || unread.context.is_some();
   let (scope, outline, written) = scope_written(req, unread, dialect)?;
+  let text = written.text();
   let mut typing = Typing::new(&scope);
-  typing.given(written.given());
+  typing.given(given_of(&text));
   Schema::read(&mut typing, outline.as_ref())?;
   let positioned = parse_positioned(&scope, dialect.rule(), &expression).map_err(|e| {
     let diagnostics = diagnostics(&scope, &expression, dialect.rule());

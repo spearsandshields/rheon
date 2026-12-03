@@ -61,12 +61,14 @@ pub fn prepare_seeing(node: &AstNode, dialect: Dialect) -> Evaluator {
 /// [prepare_seeing] in the functions written in it: an evaluation inside
 /// [seeing](crate::seeing) that invokes such a function says which parts of its body it
 /// evaluated, for [Typing::reads_seen](crate::Typing::reads_seen) of a typing that was given the
-/// same `node` ([Given::Text](crate::Given::Text)).
-pub fn evaluate_seeing(scope: &FeelScope, node: &AstNode) -> Outcome<Value> {
-  Session::new().run(|| match crate::flat::lower_seeing(node, Dialect::Feel, true) {
+/// same `node` ([ContextText::new](crate::ContextText::new), which takes what this gives beside
+/// the value).
+pub fn evaluate_seeing(scope: &FeelScope, node: &AstNode) -> (Outcome<Value>, crate::Noted) {
+  let outcome = Session::new().run(|| match crate::flat::lower_seeing(node, Dialect::Feel, true) {
     Ok(evaluator) => evaluator(scope),
     Err(malformed) => value_null!(malformed.message()),
-  })
+  });
+  (outcome, crate::Noted(()))
 }
 
 /// The evaluator of `node` in `dialect`, the flat evaluator's. A malformed tree (of a shape that

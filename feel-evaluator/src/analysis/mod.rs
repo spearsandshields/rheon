@@ -16,7 +16,7 @@ mod types;
 
 use crate::flat::{Info, LayoutKind, NONE, Place, Read, Region, RegionKind, Resolved, Target, resolve_names, variables};
 use crate::infer::{addition, at_literal, signature_type, subtraction, type_written, written_type};
-pub use reads::{MissingEntry, ReadPath, Reads, Segment, text as path_text};
+pub use reads::{ContextText, MissingEntry, ReadPath, Reads, Segment, text as path_text};
 use rheon_feel::signatures::{BuiltIn, built_in};
 use rheon_feel::{FeelScope, FeelType, Name};
 use rheon_feel_parser::AstNode;
@@ -101,7 +101,7 @@ pub enum Given<'s> {
   /// a function that an entry of the literal is, or an entry of a context literal that an
   /// entry is, is followed into its body, and reads the entries of those literals that its
   /// body reads. A function anywhere else in the values is one of [Given::Values].
-  Text(&'s AstNode),
+  Text(&'s ContextText<'s>),
 }
 
 /// The types of the expressions of one request of an editor, in one table: the pieces of a text

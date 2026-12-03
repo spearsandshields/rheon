@@ -77,7 +77,12 @@ pub(crate) fn lower(node: &AstNode, dialect: Dialect) -> Result<Evaluator, Malfo
 pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect, context: bool) -> Result<Evaluator, Malformed<'_>> {
   let resolved = resolve::resolve(node);
   let program = lower::lower(resolved, dialect, None, Some(if context { seen::CONTEXT } else { 0 }))?;
-  Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
+  Ok(Box::new(move |scope: &FeelScope| {
+    if !context {
+      seen::noting();
+    }
+    program.run(scope)
+  }))
 }
 
 /// [lower] with a recording instruction after the value of each node that `targets` gives a

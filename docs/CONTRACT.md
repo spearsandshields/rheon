@@ -110,7 +110,7 @@ Diagnostics come from the evaluation that is made: `and` and `or` evaluate their
 - A function that the text defines reads what its invocations evaluated, all of them together: a branch that one invocation took is read for every invocation. A function of the context (a context in FEEL format) is read the same way where `paths` follows it: one that is written as an entry of the context or of a context literal that is an entry reads what its invocations evaluated of its body (with `{rate: 2, cap: 10, fee: function(x) if x > cap then cap else x * rate}`, `fee(3)` reads `cap`, `fee` and `rate`, and `fee(30)` reads `cap` and `fee`). A function that the context holds anywhere else (an item of a list, an entry that copies another function) is not followed: when the evaluation reads it, every name of the context is read whole, as for `paths`. A function that the evaluation read as a value (in its result, a list, an argument of a built-in function) reads whole the names of every part of its body, evaluated or not: its value holds them.
 - A name that nothing gives (no construct of the text binds it, the context has none, it is no built-in function) is a path, read whole, with `missing: true`.
 - `null: true`: a read found the entry there and null, or the name of the context null. `missing: true`: a read found no entry (its context has none of the name), or the value above it null or not there, or nothing gives the name. An item that a filter dropped is not read by what reads the filter's result: for `sum(loans[item.active].payment)` a null payment of a loan that is not active sets nothing.
-- The two are said of a path only where the context has such a value. One read can be of several paths (a value that is one of several, a function invoked with different arguments): then each of those paths that has such a value is marked. Not marked: a name in the predicate of a filter that no item has, an item of a list that is null, and what `get value` and the other built-in functions read.
+- The two are said of a path only where the context has such a value. One read can be of several paths (a value that is one of several, a function invoked with different arguments): then each of those paths that has such a value is marked. Not marked: a name in the predicate of a filter that no item has, an item of a list that is null, and what `get value` and the other built-in functions read. So `true` is certain, and `false` says only that no read that is noted found it: it does not say that the evaluation read no null there.
 - Whether a null that was read went on into the result is not said here: `nullFrom` of `explain` says it.
 - `readsComplete: false`: the analysis reached its limit (as `complete` of `paths`); the evaluation can then have read more than `reads` lists.
 - The evaluation is the one of a request without the field: its result, its diagnostics and its steps. With the field each evaluation is followed by one analysis of the text (that of `paths`). A failure has no `reads`.
@@ -456,6 +456,10 @@ for `net operating income / sum(loans[status = "active"].payment)` with an outli
   (`h: if a then fee else other`). The text of the context does not say where its value was
   written, so when the expression reads such a function, or a value with one inside, every
   name of the scope is listed as read whole. A built-in function reads no name.
+- An entry of a `context` in FEEL format that is no function was evaluated when the context
+  was read: it is a value, and what its expression read of the other entries is not listed
+  (with `{a: 1, b: a + 1}`, `b` reads `b`, not `a`). A host that cuts the text of such a
+  context down to the listed paths keeps the entries that the kept ones are computed from.
 - Without a `context` or an `outline`, the name of a built-in function is that function, not
   a name for the host to give.
 - Which values are lists is read from the `context` or the `outline`. Without one, an entry
