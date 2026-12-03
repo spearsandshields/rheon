@@ -16,7 +16,66 @@ use std::path::Path;
 mod big_stack;
 
 fn call(request: &Json) -> Json {
-  serde_json::from_str(&feel_wasm::call(&request.to_string())).unwrap_or(Json::Null)
+  serde_json::from_str(&feel_wasm::call(&sent(request).to_string())).unwrap_or(Json::Null)
+}
+
+/// A request as the engine takes it. A request of these tests can have `functions`: entries of
+/// its context that are written as FEEL (each with `at`, the names of its path, and `text`).
+/// Its context is then given as the text of a FEEL context: the data as literals, and those
+/// entries where they are.
+fn sent(request: &Json) -> Json {
+  let Some(functions) = request.get("functions").and_then(Json::as_array) else {
+    return request.clone();
+  };
+  let mut sent = request.clone();
+  let fields = sent.as_object_mut().unwrap();
+  fields.remove("functions");
+  if let Some(context) = fields.get("context") {
+    let text = written(context, functions, &mut vec![]);
+    fields.insert("context".to_string(), json!(text));
+    fields.insert("contextFormat".to_string(), json!("feel"));
+  }
+  sent
+}
+
+/// The value at the path `at` as FEEL text, with those of `functions` that are entries of it.
+fn written(value: &Json, functions: &[Json], at: &mut Vec<String>) -> String {
+  match value {
+    Json::Object(fields) => {
+      let mut entries = vec![];
+      for (key, value) in fields {
+        at.push(key.clone());
+        entries.push(format!("{key}: {}", written(value, functions, at)));
+        at.pop();
+      }
+      for function in functions {
+        let place: Vec<&str> = function["at"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
+        if let Some((name, context)) = place.split_last()
+          && context.iter().eq(at.iter())
+        {
+          entries.push(format!("{name}: {}", function["text"].as_str().unwrap()));
+        }
+      }
+      format!("{{{}}}", entries.join(", "))
+    }
+    Json::Array(items) => format!("[{}]", items.iter().map(|item| written(item, functions, at)).collect::<Vec<_>>().join(", ")),
+    simple => simple.to_string(),
+  }
+}
+
+/// Whether the paths that `kept` is of name the entry at `at`: it, or a value around it whole.
+fn named(kept: &Kept, at: &Json) -> bool {
+  let mut kept = kept;
+  for name in at.as_array().unwrap() {
+    if kept.whole {
+      return true;
+    }
+    match kept.entries.get(name.as_str().unwrap()) {
+      Some(entry) => kept = entry,
+      None => return false,
+    }
+  }
+  true
 }
 
 /// The requests of `value` that evaluate an expression with a context that is a JSON object.
@@ -300,15 +359,19 @@ impl Tally {
   /// Evaluates `request` with its context cut down to `paths` and holds the answer against
   /// `full`, the answer with the whole context.
   fn compare(&mut self, request: &Json, full: &Json, paths: &Json) {
-    let with = |op: &str, context: &Json| {
+    let with = |op: &str, context: &Json, functions: Option<Vec<Json>>| {
       let mut asked = request.clone();
       asked["op"] = json!(op);
       asked["context"] = context.clone();
+      if let Some(functions) = functions {
+        asked["functions"] = Json::Array(functions);
+      }
       asked["now"] = json!("2026-01-01T10:00:00Z");
       call(&asked)
     };
     let context = &request["context"];
     let mut kept = Kept::default();
+    let all = request.get("functions").and_then(Json::as_array);
     for path in paths.as_array().unwrap() {
       let mut at = &mut kept;
       for segment in path["path"].as_array().unwrap() {
@@ -320,9 +383,12 @@ impl Tally {
       at.whole |= path["whole"] == true;
     }
     let cut_context = cut(context, &kept);
-    let cut_result = with("evaluate", &cut_context);
+    // an entry that is written as FEEL is given when a path names it
+    let functions: Option<Vec<Json>> = all.map(|all| all.iter().filter(|function| named(&kept, &function["at"])).cloned().collect());
+    let fewer = functions.as_ref().is_some_and(|kept| kept.len() < all.map_or(0, Vec::len));
+    let cut_result = with("evaluate", &cut_context, functions);
     self.compared += 1;
-    self.cut_down += usize::from(cut_context != *context);
+    self.cut_down += usize::from(cut_context != *context || fewer);
     self.values += usize::from(full["result"]["isNull"] != true);
     let same = ["display", "type", "typed"].iter().all(|field| cut_result["result"][field] == full["result"][field]);
     if cut_result["ok"] != true || !same {
@@ -437,6 +503,42 @@ fn expression(rng: &mut Rng, bound: &mut Vec<String>, depth: usize) -> String {
     // a key in another form than the name that reads it
     _ => format!("get value({{\"a  b\": {}}}, \"a b\")", e(rng, bound)),
   }
+}
+
+/// A random expression as [expression] gives them, that also invokes the functions `names` of
+/// the context (each with the number of its parameters) and reads them as values.
+fn invoking(rng: &mut Rng, bound: &mut Vec<String>, depth: usize, names: &[(&str, usize)]) -> String {
+  if names.is_empty() || depth == 0 || rng.below(3) != 0 {
+    return expression(rng, bound, depth);
+  }
+  let depth = depth - 1;
+  let (name, parameters) = names[rng.below(names.len())];
+  let e = |rng: &mut Rng, bound: &mut Vec<String>| invoking(rng, bound, depth, names);
+  let arguments = (0..parameters).map(|_| e(rng, bound)).collect::<Vec<_>>().join(", ");
+  match rng.below(10) {
+    0..=3 => format!("{name}({arguments})"),
+    4 | 5 => format!("{name}({arguments}).{}", rng.pick(&FIELDS)),
+    6 if parameters == 1 => format!("(for c in {} return {name}(c))", e(rng, bound)),
+    7 => format!("(if {} then {name}({arguments}) else {})", e(rng, bound), e(rng, bound)),
+    8 => format!("({} and {name}({arguments}) = {})", e(rng, bound), e(rng, bound)),
+    // a function as a value
+    _ => format!("[{name}, {}][1]({arguments})", e(rng, bound)),
+  }
+}
+
+/// The context of the random expressions with nulls and without some of its entries.
+fn holed() -> Json {
+  let mut holed = context();
+  holed["loans"][1]["amount"] = Json::Null;
+  holed["loans"][2]["customer"] = Json::Null;
+  holed["loans"][0]["customer"].as_object_mut().unwrap().remove("name");
+  holed["loans"][0]["payments"][1]["paid"] = Json::Null;
+  holed["loan"]["paid"] = Json::Null;
+  holed["loan"].as_object_mut().unwrap().remove("tags");
+  holed["book"]["customer"] = Json::Null;
+  holed["rate"] = Json::Null;
+  holed.as_object_mut().unwrap().remove("label");
+  holed
 }
 
 /// A context with values of every shape: contexts in contexts, lists of contexts, lists of
@@ -618,16 +720,7 @@ fn an_evaluation_reads_no_more_than_it_says() {
     let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 200_000 } else { 5_000 };
     let context = context();
     // the same context with nulls and without some entries
-    let mut holed = context.clone();
-    holed["loans"][1]["amount"] = Json::Null;
-    holed["loans"][2]["customer"] = Json::Null;
-    holed["loans"][0]["customer"].as_object_mut().unwrap().remove("name");
-    holed["loans"][0]["payments"][1]["paid"] = Json::Null;
-    holed["loan"]["paid"] = Json::Null;
-    holed["loan"].as_object_mut().unwrap().remove("tags");
-    holed["book"]["customer"] = Json::Null;
-    holed["rate"] = Json::Null;
-    holed.as_object_mut().unwrap().remove("label");
+    let holed = holed();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut tally = Tally::default();
     for round in 0..count {
@@ -689,5 +782,90 @@ fn an_evaluation_reads_no_more_than_it_says() {
       compared > count * 9 / 10 && values > count / 5 && narrower > count / 20,
       "{compared} compared, {values} with a value, {narrower} narrower"
     );
+  });
+}
+
+/// The same for a context that is written as FEEL, with functions among its entries: what an
+/// evaluation that invokes them says it read, and what the paths of the text say, give the
+/// same answer when the context holds nothing else. An entry that is a function is given when
+/// a path names it; a function reads the entries of the context it is written in, so the data
+/// that its body read is among the paths. Every third round has functions where the text does
+/// not write them as entries (in a list, and an entry that copies one).
+#[test]
+fn a_function_of_the_context_reads_no_more_than_it_says() {
+  big_stack::with_big_stack(|| {
+    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 100_000 } else { 3_000 };
+    let (context, holed) = (context(), holed());
+    let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+    let (mut read, mut paths) = (Tally::default(), Tally::default());
+    // the answers that do not list every name of the context, of those that invoke a function
+    let (mut invoked, mut followed) = (0, 0);
+    for round in 0..count {
+      // the function of `book` invokes the two others: they do not read `book`, whose entry
+      // would need its own value (the entries of a context must not depend on each other in a
+      // circle, and a function needs the names that its body reads)
+      let one = expression(&mut rng, &mut vec!["p".to_string()], 3).replace("book", "loan");
+      let two = invoking(&mut rng, &mut vec!["p".to_string(), "q".to_string()], 3, &[("fa", 1)]).replace("book", "loan");
+      let inner = invoking(&mut rng, &mut vec!["p".to_string()], 3, &[("fa", 1), ("fb", 2)]);
+      let mut functions = vec![
+        json!({"at": ["fa"], "text": format!("function(p) {one}")}),
+        json!({"at": ["fb"], "text": format!("function(p, q) {two}")}),
+        json!({"at": ["book", "fn"], "text": format!("function(p) {inner}")}),
+      ];
+      let mut names = vec![("fa", 1), ("fb", 2), ("book.fn", 1)];
+      if round % 3 == 2 {
+        let item = expression(&mut rng, &mut vec![], 2);
+        functions.push(json!({"at": ["fl"], "text": format!("[function() {item}, function(p) fa(p)]")}));
+        functions.push(json!({"at": ["fm"], "text": "fa"}));
+        names.extend([("fl[1]", 0), ("fl[2]", 1), ("fm", 1)]);
+      }
+      let text = invoking(&mut rng, &mut vec![], 4, &names);
+      let request = json!({"expression": text, "context": if round % 2 == 0 { &context } else { &holed }, "functions": functions});
+      let before = read.compared;
+      read.check_reads(&request);
+      paths.check(&request, true);
+      if read.compared > before && names.iter().any(|(name, _)| text.contains(&format!("{name}("))) {
+        invoked += 1;
+        let answer = call(&json!({"op": "evaluate", "reads": true, "expression": text, "context": request["context"], "functions": request["functions"]}));
+        let whole = |name: &str| answer["reads"].as_array().unwrap().iter().any(|path| path["text"] == name && path["whole"] == true);
+        followed += usize::from(!["loans", "mixed", "book"].iter().all(|name| whole(name)));
+      }
+    }
+    println!(
+      "{count} expressions; reads: {} compared, {} with a context cut down, {} with a value, {} not complete, {} narrower than the paths, {} paths with a flag; {invoked} that invoke a function, {followed} of them followed; {} wrong, {} not covered, {} flags invented",
+      read.compared,
+      read.cut_down,
+      read.values,
+      read.incomplete,
+      read.narrower,
+      read.flagged,
+      read.wrong.len(),
+      read.uncovered.len(),
+      read.invented.len()
+    );
+    println!(
+      "paths: {} compared, {} with a context cut down, {} wrong",
+      paths.compared,
+      paths.cut_down,
+      paths.wrong.len()
+    );
+    for case in read.wrong.iter().chain(&read.uncovered).chain(&read.invented).chain(&paths.wrong).take(20) {
+      println!("{}", case.chars().take(2500).collect::<String>());
+    }
+    assert!(read.wrong.is_empty(), "{} evaluations read more than they say", read.wrong.len());
+    assert!(paths.wrong.is_empty(), "{} evaluations read more than their paths", paths.wrong.len());
+    assert!(
+      read.uncovered.is_empty(),
+      "{} evaluations read a path that the paths of the text do not cover",
+      read.uncovered.len()
+    );
+    assert!(read.invented.is_empty(), "{} paths with a flag that the context does not have", read.invented.len());
+    assert!(
+      read.compared > count / 2 && read.values > count / 10,
+      "{} compared, {} with a value",
+      read.compared,
+      read.values
+    );
+    assert!(followed > invoked / 3 && invoked > count / 10, "{followed} of {invoked} followed");
   });
 }

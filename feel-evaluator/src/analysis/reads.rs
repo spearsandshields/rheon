@@ -25,6 +25,15 @@
 //! the host states for it; where neither says, an entry of a path is written as an entry
 //! (`loans.amount`), also when the value turns out to be a list of contexts.
 //!
+//! **A function that the scope holds** reads the names of the context it was written in, and
+//! its body is not in the text. When the scope was given as the text of a context literal
+//! ([Given::Text]), a function that an entry of that literal is (or an entry of a context literal
+//! that an entry is) is followed like a function definition of the text: its body is walked
+//! where it is invoked, and a name that its body reads of those literals is the path of that
+//! entry in the scope. A function that the scope holds anywhere else (an item of a list, an
+//! entry that copies another, one that an expression gave) is not followed: an expression that
+//! reads a value with such a function in it reads every name of the scope whole.
+//!
 //! **What one evaluation read** ([Typing::reads_seen]) is the same walk without the parts that
 //! the evaluation did not evaluate ([crate::Seen]): a branch of an `if`, the right operand of
 //! `and` and `or`, the body of a loop. Such a part gave no value, so the evaluation is that of
@@ -32,8 +41,8 @@
 //! never narrower, by the same rule. Every other part is walked as if it was evaluated.
 
 use super::types::{ANY, Kind};
-use super::{TypeId, Typing};
-use crate::flat::seen::{MISSING, NULL, Seen};
+use super::{Given, TypeId, Typing};
+use crate::flat::seen::{CONTEXT, MISSING, NULL, Seen};
 use crate::flat::{Info, LayoutKind, NONE, Place, Read, Region, RegionKind, Resolved, Target, resolve_names, variables};
 use rheon_feel::Name;
 use rheon_feel::signatures::built_in;
@@ -169,15 +178,20 @@ struct PathNode {
   found: u8,
   /// The source that is this path.
   source: u32,
+  /// The function written in the text of the context that the value at the path is: an index
+  /// of [Walk::defs], [NONE] for any other value.
+  def: u32,
   has_children: bool,
   /// Whether the path is of the items of a list, or below them: the type of the items of a
   /// list of the scope is that of its first item, and another item can have other entries.
   in_list: bool,
 }
 
-/// A function definition of the text.
+/// A function definition of the text, or of the text of the context.
 struct Def {
   node: u32,
+  /// The text it is of: 0 for the expression, [CONTEXT] for the text of the context.
+  mark: u32,
   /// The frame it was reached in.
   frame: u32,
   /// Whether it left the place where the walk can follow it (it was read whole): its body was
@@ -197,6 +211,8 @@ struct Def {
 enum Outer {
   /// The names of the scope.
   Root,
+  /// The text of the context: it was evaluated with no names around it.
+  Context,
   /// Where a function definition is written: the frame and the region, and the definition
   /// (an index of [Walk::defs]).
   Site { frame: u32, region: u32, def: u32 },
@@ -218,7 +234,22 @@ enum Has {
 
 struct Walk<'a, 's, 'n> {
   typing: &'a mut Typing<'s>,
+  /// The text that is walked now: the expression, or the text of the context for the body of a
+  /// function written there.
   unit: &'a Resolved<'n>,
+  /// The mark of that text in the numbers of [Seen] and of [Walk::active].
+  mark: u32,
+  expression: &'a Resolved<'n>,
+  /// The text of the context, when the scope was given as one.
+  context: Option<&'a Resolved<'n>>,
+  /// The context literals of the text of the context whose entries are entries of the scope,
+  /// by their layouts: each with the path of its context in the scope (none for the text).
+  spine: HashMap<u32, Vec<Name>>,
+  /// The functions that the values of the scope hold: where each is, and the definition it is
+  /// when the text of the context writes it there (an index of [Walk::defs], else [NONE]).
+  held: Vec<(Vec<Segment>, u32)>,
+  /// Those of `held` with a definition, by the names of their paths.
+  placed: HashMap<Vec<Name>, u32>,
   place: &'a dyn Fn(&AstNode) -> Option<(usize, usize)>,
   /// Whether a name that nothing gives is reported, and is no path.
   known: bool,
@@ -242,9 +273,23 @@ struct Walk<'a, 's, 'n> {
   built_in: bool,
   /// The `for` expressions whose results so far were read: the frame and the record of each.
   partials: Vec<(u32, u32)>,
-  /// Whether a function that the scope holds was read: its body is not in the text, and it
-  /// reads the names of the context it was written in.
+  /// Whether a function that the scope holds was read and is not followed: its body is not in
+  /// a text that says where it was written, and it reads the names of the context it was
+  /// written in.
   everything: bool,
+  /// The bodies being walked of functions that left the walk as values ([Walk::escape]): such
+  /// a value holds what its function closed over, and what reads it (its text, a result) reads
+  /// those values whole, of every part of its body.
+  exposing: usize,
+  /// In such a body: a name or a path of names is being walked, and the name that it reads
+  /// from outside the body is not read whole yet ([Walk::chain_end]).
+  hold: bool,
+  /// The name that the path of names being walked read from outside the body, and whether
+  /// every entry of the path so far is one that its context is known to have.
+  chain: Option<(Val, bool)>,
+  /// The functions that left the walk while their bodies were walked: walked again, as those
+  /// of values, when those walks end.
+  pending: Vec<u32>,
   depth: usize,
   steps: usize,
   complete: bool,
@@ -283,9 +328,19 @@ impl Typing<'_> {
 
   fn reads_with(&mut self, node: &AstNode, place: &dyn Fn(&AstNode) -> Option<(usize, usize)>, known: bool, unary_tests: bool, seen: Option<&Seen>) -> Reads {
     let unit = resolve_names(node);
+    let context = match self.given {
+      Given::Text(text) if !self.outlined() => Some(resolve_names(text)),
+      _ => None,
+    };
     let mut walk = Walk {
       typing: self,
       unit: &unit,
+      mark: 0,
+      expression: &unit,
+      context: context.as_ref(),
+      spine: HashMap::new(),
+      held: vec![],
+      placed: HashMap::new(),
       place,
       known,
       seen,
@@ -303,10 +358,17 @@ impl Typing<'_> {
       built_in: false,
       partials: vec![],
       everything: false,
+      exposing: 0,
+      hold: false,
+      chain: None,
+      pending: vec![],
       depth: 0,
       steps: 0,
       complete: true,
     };
+    // the frame of the text of the context is the first: the functions written there are of it
+    walk.enter(0, Outer::Context);
+    walk.hold();
     if unary_tests {
       let tested = walk.root(&Name::from("?"), None);
       walk.whole(tested);
@@ -367,6 +429,14 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
     let path = self.paths.len() as u32;
     let source = self.source(Source::Path(path));
     let in_list = segment.is_none() || self.paths.get(parent as usize).is_some_and(|parent| parent.in_list);
+    let def = match &segment {
+      Some(name) if !in_list && !self.placed.is_empty() => {
+        let mut names = self.names_of(parent);
+        names.push(name.clone());
+        self.placed.get(&names).copied().unwrap_or(NONE)
+      }
+      _ => NONE,
+    };
     self.paths.push(PathNode {
       parent,
       segment: segment.clone(),
@@ -376,6 +446,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
       exact: vec![],
       found: 0,
       source,
+      def,
       has_children: false,
       in_list,
     });
@@ -386,12 +457,176 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
     path
   }
 
+  /// The value at `path`, in `lift` lists: the function that the text of the context writes
+  /// there when it is the value itself.
   fn of_path(&self, path: u32, lift: u8) -> Val {
+    let node = &self.paths[path as usize];
     Val {
-      source: self.paths[path as usize].source,
+      source: node.source,
       lift,
-      def: NONE,
+      def: if lift == 0 { node.def } else { NONE },
     }
+  }
+
+  /// The names of the path `path` from the name of the scope down; of a path through the
+  /// items of a list, the names without them.
+  fn names_of(&self, path: u32) -> Vec<Name> {
+    let mut names = vec![];
+    let mut at = self.paths.get(path as usize);
+    while let Some(node) = at {
+      names.extend(node.segment.clone());
+      at = self.paths.get(node.parent as usize);
+    }
+    names.reverse();
+    names
+  }
+
+  /// The segments of the path `path` from the name of the scope down.
+  fn segments_of(&self, path: u32) -> Vec<Segment> {
+    let mut segments = vec![];
+    let mut at = self.paths.get(path as usize);
+    while let Some(node) = at {
+      segments.push(match &node.segment {
+        Some(name) => Segment::Entry(name.clone()),
+        None => Segment::Items,
+      });
+      at = self.paths.get(node.parent as usize);
+    }
+    segments.reverse();
+    segments
+  }
+
+  /// Looks for the functions that the scope holds, and for those that the text of the context
+  /// writes where the scope holds them. Not for a scope of data, nor for one whose types an
+  /// outline states: no value says more than the outline.
+  fn hold(&mut self) {
+    if self.typing.outlined() || matches!(self.typing.given, Given::Data) {
+      return;
+    }
+    let mut written: HashMap<Vec<Name>, u32> = HashMap::new();
+    if let Some(unit) = self.context {
+      self.spine_of(unit, unit.root(), &mut vec![], &mut written);
+    }
+    let scope = self.typing.scope;
+    let mut found: Vec<Vec<Segment>> = vec![];
+    for name in self.typing.names() {
+      if let Some(value) = scope.get_value(&name) {
+        functions_in(&value, &mut vec![Some(&name)], &mut found);
+      }
+    }
+    for at in found {
+      let names: Option<Vec<Name>> = at
+        .iter()
+        .map(|segment| match segment {
+          Segment::Entry(name) => Some(name.clone()),
+          Segment::Items => None,
+        })
+        .collect();
+      let def = match names.and_then(|names| written.get(&names).map(|node| (names, *node))) {
+        Some((names, node)) => {
+          self.defs.push(Def {
+            node,
+            mark: CONTEXT,
+            frame: 0,
+            escaped: false,
+            recursive: false,
+            kept: HashMap::new(),
+            kept_items: HashMap::new(),
+          });
+          let def = self.defs.len() as u32 - 1;
+          self.placed.insert(names, def);
+          def
+        }
+        None => NONE,
+      };
+      self.held.push((at, def));
+    }
+  }
+
+  /// The context literal `id` of the text of the context, whose value the scope holds at the
+  /// path `prefix`: its layout, the functions that its entries are (into `written`, by their
+  /// paths), and the context literals that its entries are.
+  fn spine_of(&mut self, unit: &Resolved<'_>, id: u32, prefix: &mut Vec<Name>, written: &mut HashMap<Vec<Name>, u32>) {
+    let node = &unit.nodes[id as usize];
+    let (AstNode::Context(_), Info::Context { layout, .. }) = (node.ast, &node.info) else {
+      return;
+    };
+    if prefix.len() >= MAX_DEPTH {
+      return;
+    }
+    self.spine.insert(*layout, prefix.clone());
+    for &entry in unit.kids(id) {
+      let (AstNode::ContextEntry(key, _), &[_, value]) = (unit.nodes[entry as usize].ast, unit.kids(entry)) else {
+        continue;
+      };
+      let AstNode::ContextEntryKey(name) = key.as_ref() else {
+        continue;
+      };
+      prefix.push(name.clone());
+      let entry = &unit.nodes[value as usize];
+      match (entry.ast, &entry.info) {
+        (AstNode::FunctionDefinition(_, body), Info::Function { proto }) if *proto != NONE && matches!(body.as_ref(), AstNode::FunctionBody(_, false)) => {
+          written.insert(prefix.clone(), value);
+        }
+        (AstNode::Context(_), _) => self.spine_of(unit, value, prefix, written),
+        _ => {}
+      }
+      prefix.pop();
+    }
+  }
+
+  /// The value at the path `path` is read whole: a function in it can be invoked by what reads
+  /// it. One that the text of the context writes there leaves the walk ([Walk::escape]); any
+  /// other reads names that are not known.
+  fn functions_of(&mut self, path: u32) {
+    if self.held.is_empty() {
+      return;
+    }
+    let segments = self.segments_of(path);
+    let inside: Vec<u32> = self.held.iter().filter(|(at, _)| covers(&segments, at)).map(|(_, def)| *def).collect();
+    for def in inside {
+      if def == NONE {
+        self.everything = true;
+      } else {
+        self.escape(def);
+      }
+    }
+  }
+
+  /// The entry `name` of the context literal of the text of the context whose value the scope
+  /// holds at the path `prefix`, read by the body of a function written in that text.
+  fn placed_entry(&mut self, prefix: &[Name], name: &Name) -> Val {
+    let Some((first, rest)) = prefix.split_first() else {
+      return self.root(name, None);
+    };
+    let mut val = self.root(first, None);
+    for segment in rest {
+      val = self.entry(val, segment);
+    }
+    let entry = self.entry(val, name);
+    // of an evaluation: the entry has one value for all of it
+    if self.seen.is_some()
+      && let Some(Source::Path(path)) = self.sources.get(entry.source as usize)
+    {
+      let path = *path;
+      let names = self.names_of(path);
+      let mut value = names.first().and_then(|root| self.typing.scope.get_value(root));
+      for name in names.iter().skip(1) {
+        value = match value {
+          Some(Value::Context(context)) => context.get_entry(name).cloned(),
+          _ => None,
+        };
+      }
+      if matches!(value, Some(Value::Null(_))) {
+        self.paths[path as usize].found |= NULL;
+      }
+    }
+    entry
+  }
+
+  /// The place in the text of the node `ast`: of the expression only.
+  fn at(&self, ast: &AstNode) -> Option<(usize, usize)> {
+    if self.mark == 0 { (self.place)(ast) } else { None }
   }
 
   /// The name `name` of the scope, read at `at`.
@@ -432,7 +667,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   /// Of an evaluation: what the reads of the node `id` found, in `base`, a value of the scope
   /// ([Walk::of_scope]), is what was found at the paths that `val`, the value of the node, is.
   fn found(&mut self, id: u32, base: Val, val: Val) {
-    let found = self.seen.map_or(0, |seen| seen.found(id));
+    let found = self.seen.map_or(0, |seen| seen.found(id | self.mark));
     if found == 0 || val.source == NONE || !self.of_scope(base) {
       return;
     }
@@ -499,37 +734,48 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
       if val.source == NONE {
         continue;
       }
-      match &self.sources[val.source as usize] {
-        Source::Path(path) => {
-          let path = *path as usize;
-          self.paths[path].whole = true;
-          // a function that a context of the scope holds (not one that an outline states)
-          if !self.typing.outlined() && matches!(self.typing.types.kind(self.paths[path].ty), Kind::Function(..)) {
-            self.everything = true;
-          }
+      let path = match &self.sources[val.source as usize] {
+        Source::Path(path) => *path,
+        Source::Record(entries) => {
+          stack.extend(entries.iter().map(|(_, entry)| *entry));
+          continue;
         }
-        Source::Record(entries) => stack.extend(entries.iter().map(|(_, entry)| *entry)),
-        Source::Union(members) => stack.extend(members.iter().copied()),
+        Source::Union(members) => {
+          stack.extend(members.iter().copied());
+          continue;
+        }
+      };
+      if !std::mem::replace(&mut self.paths[path as usize].whole, true) {
+        self.functions_of(path);
       }
     }
   }
 
   /// A function definition that the walk can not follow further: its body is walked with
-  /// parameters of no source, for the names it reads from where it is written.
+  /// parameters of no source, for the names it reads from where it is written. The value of
+  /// the function holds what it closed over, the names of every part of its body, and what
+  /// reads the value can read them (the text of a function shows them): they are read whole,
+  /// also of a part that an evaluation did not evaluate.
   fn escape(&mut self, def: u32) {
-    let Def { node, frame, escaped, .. } = self.defs[def as usize];
+    let Def { node, mark, frame, escaped, .. } = self.defs[def as usize];
     if escaped {
       return;
     }
     self.defs[def as usize].escaped = true;
-    if self.active.contains(&node) {
-      // its body is being walked: what that walk gives is read whole when it ends
+    if self.active.contains(&(node | mark)) {
+      // its body is being walked: what that walk gives is read whole when it ends, and the
+      // body is walked as that of a value then
       self.defs[def as usize].recursive = true;
+      if !self.pending.contains(&def) {
+        self.pending.push(def);
+      }
       return;
     }
+    self.exposing += 1;
     if let Some(result) = self.call(def, node, frame, &[], None) {
       self.whole(result);
     }
+    self.exposing -= 1;
   }
 
   /// The function definitions in `val` that were reached in the frame `leaving` or after it
@@ -822,7 +1068,8 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   /// Notes that the path at `at` reads the entry `name` of `val` when `val` is known to be a
   /// context without it: one context of the scope, or one that the text makes.
   fn lacks(&mut self, val: Val, name: &Name, at: Option<(usize, usize)>) {
-    if val.source == NONE || val.lift > 0 || val.def != NONE {
+    // of the expression only: the text of the context is not what is asked about
+    if self.mark != 0 || val.source == NONE || val.lift > 0 || val.def != NONE {
       return;
     }
     let of = match &self.sources[val.source as usize] {
@@ -916,7 +1163,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   /// Whether the evaluation evaluated the node `id`, a part that an evaluation can leave out;
   /// always for what the text can read.
   fn ran(&self, id: u32) -> bool {
-    self.seen.is_none_or(|seen| seen.ran(id))
+    self.exposing > 0 || self.seen.is_none_or(|seen| seen.ran(id | self.mark))
   }
 
   /// Walks the node `id`, a part that an evaluation can leave out: a part that the evaluation
@@ -955,14 +1202,18 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
     match (node.ast, kids) {
       (A::Name(_), _) => match &node.info {
         Info::Read(read) => {
-          let at = (self.place)(node.ast);
-          self.name(frame, id, read, at)
+          let at = self.at(node.ast);
+          let outer = self.chain_start();
+          let val = self.name(frame, id, read, at);
+          self.chain_end(outer, val);
+          val
         }
         _ => Val::NONE,
       },
       (A::QualifiedName(segments), _) => match &node.info {
         Info::Read(read) => {
-          let at = (self.place)(node.ast);
+          let at = self.at(node.ast);
+          let outer = self.chain_start();
           let mut val = self.name(frame, id, read, at);
           // of an evaluation: a name of the scope that is null or not there has no entries
           let lost = match self.sources.get(val.source as usize) {
@@ -975,9 +1226,11 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
             if let A::QualifiedNameSegment(name) = segment {
               base = val;
               val = self.entry(val, name);
+              self.chain_step(base, name);
               below = true;
             }
           }
+          self.chain_end(outer, val);
           self.note_val(val, at);
           self.found(id, base, val);
           if lost
@@ -994,16 +1247,24 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
       (A::Path(_, name), &[base]) => match name.as_ref() {
         A::Name(name) => {
           let base_id = base;
+          // a path of names is one name of what a function closes over
+          let chained = self.exposing > 0 && is_chain(node.ast);
+          let outer = if chained { self.chain_start() } else { false };
           let base = self.flow(frame, base);
-          self.lacks(base, name, (self.place)(node.ast));
+          self.lacks(base, name, self.at(node.ast));
           let val = self.entry(base, name);
+          if chained {
+            self.chain_step(base, name);
+            self.chain_end(outer, val);
+          }
           self.found(id, base, val);
           // of an evaluation: a read that found its base null or not there found no entry of it
           if let Some(seen) = self.seen
             && self.of_scope(base)
           {
             let named = matches!(unit.nodes[base_id as usize].ast, A::Name(_) | A::QualifiedName(_));
-            let lost = seen.found(base_id) != 0 || (named && matches!(self.sources.get(base.source as usize), Some(Source::Path(path)) if self.paths[*path as usize].found != 0));
+            let lost = seen.found(base_id | self.mark) != 0
+              || (named && matches!(self.sources.get(base.source as usize), Some(Source::Path(path)) if self.paths[*path as usize].found != 0));
             if lost && let Some(Source::Path(path)) = self.sources.get(val.source as usize) {
               let path = *path as usize;
               self.paths[path].found |= MISSING;
@@ -1012,7 +1273,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
           // the place of a path of the scope: an entry of a context that the text makes is
           // read where its value is written
           if !matches!(self.sources.get(base.source as usize), Some(Source::Record(_))) {
-            self.note_val(val, (self.place)(node.ast));
+            self.note_val(val, self.at(node.ast));
           }
           val
         }
@@ -1037,7 +1298,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
         let from = self.defs.len();
         self.read(frame, predicate);
         self.keep(frame, id, from);
-        self.note_val(item, (self.place)(node.ast));
+        self.note_val(item, self.at(node.ast));
         match selects(predicate_ast) {
           Some(true) => item,
           Some(false) => self.listed(item),
@@ -1102,6 +1363,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
           // the types of the parameters read nothing; the body is walked where it is invoked
           self.defs.push(Def {
             node: id,
+            mark: self.mark,
             frame: frame as u32,
             escaped: false,
             recursive: false,
@@ -1262,11 +1524,68 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   /// entry of the item of a filter that the function is written in, which the item can have.
   /// With `optional`, a name that the scope has not is no unknown name (an entry of an item is
   /// read).
-  fn outside(&mut self, mut frame: usize, name: u32, at: Option<(usize, usize)>, optional: bool) -> Val {
+  fn outside(&mut self, frame: usize, name: u32, at: Option<(usize, usize)>, optional: bool) -> Val {
+    let read = self.outside_of(frame, name, at, optional);
+    // the value of a function holds what it closed over: of a path of names the value at the
+    // path, said when the path ends
+    if self.exposing > 0 {
+      if self.hold {
+        if let Some((earlier, _)) = self.chain.replace((read, true)) {
+          self.whole(earlier);
+        }
+      } else {
+        self.whole(read);
+      }
+    }
+    read
+  }
+
+  /// In the body of a function that left the walk: a name or a path of names starts. Returns
+  /// whether a path around it goes on with it.
+  fn chain_start(&mut self) -> bool {
+    let outer = self.hold;
+    if self.exposing > 0 {
+      self.hold = true;
+      if !outer {
+        self.chain = None;
+      }
+    }
+    outer
+  }
+
+  /// The path of names goes on with the entry `name` of `base`.
+  fn chain_step(&mut self, base: Val, name: &Name) {
+    if let Some((head, through)) = self.chain {
+      let has = matches!(self.has(base, name), Has::Yes);
+      self.chain = Some((head, through && has));
+    }
+  }
+
+  /// The name or the path of names ends with the value `val`. A function closes over the value
+  /// at the path when each of its entries is there, and over the value of the first name
+  /// otherwise: that is what the value of the function holds, and it is read whole.
+  fn chain_end(&mut self, outer: bool, val: Val) {
+    if self.exposing == 0 {
+      return;
+    }
+    self.hold = outer;
+    if !outer && let Some((head, through)) = self.chain.take() {
+      self.whole(if through { val } else { head });
+    }
+  }
+
+  fn outside_of(&mut self, mut frame: usize, name: u32, at: Option<(usize, usize)>, optional: bool) -> Val {
     let unit = self.unit;
     let mut found = Val::NONE;
     loop {
       match self.frames[frame].outer {
+        // the text of the context was evaluated with no names around it
+        Outer::Context => {
+          if found == Val::NONE && built_in(unit.names[name as usize].as_str()).is_some() {
+            self.built_in = true;
+          }
+          return found;
+        }
         Outer::Root => {
           let name: &Name = &unit.names[name as usize];
           let read = if name.as_str() == "?" || self.typing.value(name).is_some() {
@@ -1300,9 +1619,19 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
           while region != NONE {
             let Region { parent, kind } = unit.regions[region as usize];
             match kind {
-              RegionKind::Layout { layout, visible } => {
-                let layout = &unit.layouts[layout as usize];
+              RegionKind::Layout { layout: index, visible } => {
+                let layout = &unit.layouts[index as usize];
                 let visible = if layout.kind == LayoutKind::Context { layout.entries.len() as u32 } else { visible };
+                // an entry of a context literal of the text of the context that the scope holds:
+                // the path of the entry
+                if self.mark != 0
+                  && layout.find(name, visible).is_some()
+                  && let Some(prefix) = self.spine.get(&index).cloned()
+                {
+                  let name: Name = Name::clone(&unit.names[name as usize]);
+                  let entry = self.placed_entry(&prefix, &name);
+                  return if found == Val::NONE { entry } else { self.union(found, entry) };
+                }
                 // the nearest binder of the name that has its value is what the body reads
                 if let Some(place) = layout.find(name, visible)
                   && let Some(held) = self.held_for(def, site, place)
@@ -1433,8 +1762,8 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
     let arguments: Vec<Val> = values.iter().map(|&value| self.flow(frame, value)).collect();
     // a function definition of the text: its body with the sources of the arguments
     if function.def != NONE && !self.defs[function.def as usize].escaped {
-      let Def { node, frame: site, .. } = self.defs[function.def as usize];
-      if self.active.contains(&node) {
+      let Def { node, mark, frame: site, .. } = self.defs[function.def as usize];
+      if self.active.contains(&(node | mark)) {
         // it invokes itself: what this invocation gives is what its body gives, which the
         // walk of the body that is open reads whole when it ends
         self.defs[function.def as usize].recursive = true;
@@ -1461,7 +1790,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
         && let (Some(AstNode::String(key)), &[context, _]) = (items.get(1), arguments.as_slice())
       {
         let entry = self.entry(context, &Name::from(key.as_str()));
-        self.note_val(entry, (self.place)(unit.nodes[id as usize].ast));
+        self.note_val(entry, self.at(unit.nodes[id as usize].ast));
         return entry;
       }
     }
@@ -1524,6 +1853,31 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   /// (`written` as the text writes them; without, the parameters have no source). None when
   /// the definition is being walked already (it invokes itself).
   fn call(&mut self, def: u32, id: u32, site: u32, arguments: &[Val], written: Option<&AstNode>) -> Option<Val> {
+    // the body is of the text that the definition is of
+    let mark = self.defs[def as usize].mark;
+    let back = (self.unit, self.mark);
+    self.unit = match self.context {
+      Some(context) if mark != 0 => context,
+      _ => self.expression,
+    };
+    self.mark = mark;
+    let result = self.called(def, id, site, arguments, written);
+    // it left the walk while its body was walked: the body again, as that of a value (once:
+    // it leaves the walk again in that walk)
+    if self.pending.contains(&def) {
+      self.pending.retain(|pending| *pending != def);
+      self.exposing += 1;
+      if let Some(exposed) = self.called(def, id, site, &[], None) {
+        self.whole(exposed);
+      }
+      self.exposing -= 1;
+      self.pending.retain(|pending| *pending != def);
+    }
+    (self.unit, self.mark) = back;
+    result
+  }
+
+  fn called(&mut self, def: u32, id: u32, site: u32, arguments: &[Val], written: Option<&AstNode>) -> Option<Val> {
     let unit = self.unit;
     let node = &unit.nodes[id as usize];
     let (AstNode::FunctionDefinition(parameters, _), Info::Function { proto }) = (node.ast, &node.info) else {
@@ -1532,7 +1886,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
     let AstNode::FormalParameters(items) = parameters.as_ref() else {
       return None;
     };
-    if *proto == NONE || self.active.contains(&id) || !self.complete {
+    if *proto == NONE || self.active.contains(&(id | self.mark)) || !self.complete {
       return None;
     }
     let named: Option<Vec<&Name>> = match written {
@@ -1595,7 +1949,7 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
         *held = argument;
       }
     }
-    self.active.push(id);
+    self.active.push(id | self.mark);
     let result = self.flow(body, proto.body);
     if std::mem::take(&mut self.defs[def as usize].recursive) {
       self.whole(result);
@@ -1607,7 +1961,8 @@ impl<'a, 'n> Walk<'a, '_, 'n> {
   }
 
   fn finish(mut self) -> Reads {
-    // a function of the scope was read: it reads the names of the context it was written in
+    // a function of the scope was read that is not followed: it reads the names of the context
+    // it was written in
     if self.everything {
       for name in self.typing.names() {
         let read = self.root(&name, None);
@@ -1709,6 +2064,75 @@ fn holes(value: &Value, segments: &[Segment], budget: &mut usize) -> u8 {
     (Segment::Items, Value::List(items)) => items.iter().fold(0, |found, item| found | holes(item, rest, budget)),
     (Segment::Items, other) => holes(other, rest, budget),
   }
+}
+
+/// The functions in `value`, a value of the scope at `at` (a name, or None for the items of a
+/// list): where each is, into `found`. A function of several items of one list is there once.
+fn functions_in<'v>(value: &'v Value, at: &mut Vec<Option<&'v Name>>, found: &mut Vec<Vec<Segment>>) {
+  match value {
+    Value::Context(context) => {
+      for (name, entry) in context.iter() {
+        at.push(Some(name));
+        functions_in(entry, at, found);
+        at.pop();
+      }
+    }
+    Value::List(items) => {
+      at.push(None);
+      for item in items.iter() {
+        functions_in(item, at, found);
+      }
+      at.pop();
+    }
+    Value::FunctionDefinition(_) => {
+      let place: Vec<Segment> = at
+        .iter()
+        .map(|segment| match segment {
+          Some(name) => Segment::Entry((*name).clone()),
+          None => Segment::Items,
+        })
+        .collect();
+      if !found.contains(&place) {
+        found.push(place);
+      }
+    }
+    _ => {}
+  }
+}
+
+/// Whether `node` is a name or a path of names (`a`, `a.b.c`).
+fn is_chain(node: &AstNode) -> bool {
+  match node {
+    AstNode::Name(_) | AstNode::QualifiedName(_) => true,
+    AstNode::Path(base, name) => matches!(name.as_ref(), AstNode::Name(_)) && is_chain(base),
+    _ => false,
+  }
+}
+
+/// Whether the value at `path`, as FEEL reads a path, has in it the value that the scope holds
+/// at `at`: an entry of a list is the entry of each of its items, and the items of a value
+/// that is no list are the value.
+fn covers(path: &[Segment], at: &[Segment]) -> bool {
+  let (mut read, mut held) = (0, 0);
+  while let Some(segment) = path.get(read) {
+    match (segment, at.get(held)) {
+      (Segment::Entry(name), Some(Segment::Entry(key))) => {
+        if !is_key(key, name) {
+          return false;
+        }
+        read += 1;
+        held += 1;
+      }
+      (Segment::Entry(_), Some(Segment::Items)) => held += 1,
+      (Segment::Entry(_), None) => return false,
+      (Segment::Items, Some(Segment::Items)) => {
+        read += 1;
+        held += 1;
+      }
+      (Segment::Items, _) => read += 1,
+    }
+  }
+  true
 }
 
 /// Whether `key`, a key of a context that the text makes, is the entry that `name` reads: the

@@ -86,11 +86,31 @@ struct Frame {
   outer: Outer,
 }
 
+/// How the values of a scope were given: what says where the functions that it holds are
+/// written. A function reads the names of the context it is written in, so what an expression
+/// reads ([Typing::reads]) depends on the functions that it can reach.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Given<'s> {
+  /// As values, of which nothing more is known: a function among them reads names that are
+  /// not known, so an expression that can reach one reads every name of the scope.
+  #[default]
+  Values,
+  /// As data that holds no function (a JSON object): the values are not looked through.
+  Data,
+  /// As the text of a context literal, whose entries the scope holds as that text evaluates:
+  /// a function that an entry of the literal is, or an entry of a context literal that an
+  /// entry is, is followed into its body, and reads the entries of those literals that its
+  /// body reads. A function anywhere else in the values is one of [Given::Values].
+  Text(&'s AstNode),
+}
+
 /// The types of the expressions of one request of an editor, in one table: the pieces of a text
 /// that an editor types share the types of the values of the scope and of each other.
 pub struct Typing<'s> {
   types: Types,
   scope: &'s FeelScope,
+  /// How the scope was given ([Typing::given]).
+  given: Given<'s>,
   /// The names of the scope whose types a host states ([Typing::state]): they are read before
   /// the values of the scope.
   stated: std::collections::HashMap<Name, TypeId>,
@@ -102,8 +122,14 @@ impl<'s> Typing<'s> {
     Self {
       types: Types::new(),
       scope,
+      given: Given::Values,
       stated: std::collections::HashMap::new(),
     }
+  }
+
+  /// Says how the scope was given: what tells where its functions are written.
+  pub fn given(&mut self, given: Given<'s>) {
+    self.given = given;
   }
 
   /// Returns the type of the value of `node`, where the names of `bound` (the variables and

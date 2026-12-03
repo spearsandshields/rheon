@@ -1,0 +1,236 @@
+[
+ {
+  "op": "paths",
+  "expression": "fee(3)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "fee(3)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "fee(30)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "fee(30)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "income(applicant)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "income(applicant)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "limits.within(5)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "limits.within(5)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "limits.within(0)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "limits.within(0)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "[fee]",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "[fee]",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "unused + 1",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "unused + 1",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "limits",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "limits",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "(if rate > 1 then fee else income)(3)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "(if rate > 1 then fee else income)(3)",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "sort([3, 1], function(a, b) fee(a) < fee(b))",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "sort([3, 1], function(a, b) fee(a) < fee(b))",
+  "contextFormat": "feel",
+  "context": "{rate: 2, cap: 10, unused: 5, applicant: {income: null, age: 30}, fee: function(x) if x > cap then cap else x * rate, income: function(a) a.income, limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "twice(3)",
+  "contextFormat": "feel",
+  "context": "{base: 1, step: 2, other: 3, sum: function(n) if n <= 0 then base else step + sum(n - 1), twice: function(n) sum(n) * 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "twice(3)",
+  "contextFormat": "feel",
+  "context": "{base: 1, step: 2, other: 3, sum: function(n) if n <= 0 then base else step + sum(n - 1), twice: function(n) sum(n) * 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "sum(0)",
+  "contextFormat": "feel",
+  "context": "{base: 1, step: 2, other: 3, sum: function(n) if n <= 0 then base else step + sum(n - 1), twice: function(n) sum(n) * 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "sum(0)",
+  "contextFormat": "feel",
+  "context": "{base: 1, step: 2, other: 3, sum: function(n) if n <= 0 then base else step + sum(n - 1), twice: function(n) sum(n) * 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "l[2]()",
+  "contextFormat": "feel",
+  "context": "{l: [1, function() top], top: 1, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "l[2]()",
+  "contextFormat": "feel",
+  "context": "{l: [1, function() top], top: 1, other: 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "m()",
+  "contextFormat": "feel",
+  "context": "{top: 1, f: function() top, m: f, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "m()",
+  "contextFormat": "feel",
+  "context": "{top: 1, f: function() top, m: f, other: 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "get value(a, \"g\" + \"\")()",
+  "contextFormat": "feel",
+  "context": "{top: 1, a: {g: function() top}, b: {l: [function() top]}, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "get value(a, \"g\" + \"\")()",
+  "contextFormat": "feel",
+  "context": "{top: 1, a: {g: function() top}, b: {l: [function() top]}, other: 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "count([b])",
+  "contextFormat": "feel",
+  "context": "{top: 1, a: {g: function() top}, b: {l: [function() top]}, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "count([b])",
+  "contextFormat": "feel",
+  "context": "{top: 1, a: {g: function() top}, b: {l: [function() top]}, other: 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "count([b])",
+  "contextFormat": "feel",
+  "context": "{top: 1, b: {l: [1]}, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "count([b])",
+  "contextFormat": "feel",
+  "context": "{top: 1, b: {l: [1]}, other: 2}",
+  "reads": true
+ },
+ {
+  "op": "paths",
+  "expression": "f(1)",
+  "contextFormat": "feel",
+  "context": "{f: abs, other: 2}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "f(1)",
+  "contextFormat": "feel",
+  "context": "{f: abs, other: 2}",
+  "reads": true
+ }
+]

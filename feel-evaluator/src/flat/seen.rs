@@ -5,6 +5,10 @@
 //! program compiled for it runs ([super::lower_seeing]). The evaluation itself is the one that
 //! every other program has: a noting instruction changes no value.
 //!
+//! The functions that a host writes in the text of its context run in the evaluations of other
+//! texts: the program of such a context ([super::lower_seeing] with `context`) notes its nodes
+//! apart from those of the expression ([CONTEXT]).
+//!
 //! The notes are of the thread, as the diagnostics of an evaluation are: [seeing] starts them
 //! around an evaluation and gives what it noted. Outside one, a noting instruction has no
 //! effect.
@@ -20,27 +24,40 @@ pub(crate) const NULL: u8 = 2;
 /// A read of the node found no entry: its context has none of the name, or is none.
 pub(crate) const MISSING: u8 = 4;
 
+/// The mark of a node of the text of the context in the number that an instruction notes: the
+/// numbers of two texts are apart.
+pub(crate) const CONTEXT: u32 = 1 << 31;
+
+/// The notes of the nodes of the expression, and of the nodes of the text of the context.
+type Notes = [Vec<u8>; 2];
+
 thread_local! {
-  static SEEN: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+  static SEEN: RefCell<Option<Notes>> = const { RefCell::new(None) };
 }
 
 /// What an evaluation noted of the nodes of its expression, by their numbers: those of name
-/// resolution ([super::Resolved::nodes]).
+/// resolution ([super::Resolved::nodes]); and of the nodes of the text of its context, by their
+/// numbers with [CONTEXT].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Seen {
-  notes: Vec<u8>,
+  notes: Notes,
 }
 
 impl Seen {
   /// Whether the evaluation evaluated the node `node`, one of those that a program compiled by
   /// [crate::prepare_seeing] notes.
   pub(crate) fn ran(&self, node: u32) -> bool {
-    self.notes.get(node as usize).is_some_and(|notes| notes & RAN != 0)
+    self.notes(node) & RAN != 0
   }
 
   /// What the reads of the node `node` found, of [NULL] and [MISSING]: over all its evaluations.
   pub(crate) fn found(&self, node: u32) -> u8 {
-    self.notes.get(node as usize).map_or(0, |notes| notes & (NULL | MISSING))
+    self.notes(node) & (NULL | MISSING)
+  }
+
+  fn notes(&self, node: u32) -> u8 {
+    let (text, at) = place(node);
+    self.notes[text].get(at).copied().unwrap_or(0)
   }
 }
 
@@ -48,17 +65,22 @@ impl Seen {
 /// it gives with what the evaluation ran. The notes of an evaluation around this one are put
 /// back when this one ends, also when it panics.
 pub fn seeing<T>(f: impl FnOnce() -> T) -> (T, Seen) {
-  struct Restore(Option<Vec<u8>>);
+  struct Restore(Option<Notes>);
   impl Drop for Restore {
     fn drop(&mut self) {
       SEEN.with(|seen| *seen.borrow_mut() = self.0.take());
     }
   }
-  let mut restore = Restore(SEEN.with(|seen| seen.borrow_mut().replace(vec![])));
+  let mut restore = Restore(SEEN.with(|seen| seen.borrow_mut().replace(Notes::default())));
   let result = f();
   let notes = SEEN.with(|seen| std::mem::replace(&mut *seen.borrow_mut(), restore.0.take()));
   std::mem::forget(restore);
   (result, Seen { notes: notes.unwrap_or_default() })
+}
+
+/// The text that the number `node` is of, and the number of the node in it.
+fn place(node: u32) -> (usize, usize) {
+  ((node >> 31) as usize, (node & !CONTEXT) as usize)
 }
 
 /// Notes that the node `node` was evaluated.
@@ -74,8 +96,9 @@ pub(crate) fn active() -> bool {
 /// Adds `notes` to those of the node `node`.
 pub(crate) fn note(node: u32, notes: u8) {
   SEEN.with(|seen| {
-    if let Some(all) = seen.borrow_mut().as_mut() {
-      let at = node as usize;
+    if let Some(texts) = seen.borrow_mut().as_mut() {
+      let (text, at) = place(node);
+      let all = &mut texts[text];
       if all.len() <= at {
         all.resize(at + 1, 0);
       }

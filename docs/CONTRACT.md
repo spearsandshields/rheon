@@ -107,7 +107,7 @@ Diagnostics come from the evaluation that is made: `and` and `or` evaluate their
 - A path is written as `paths` writes it (`path`, `text`, `whole`), once for the path and not for each item of a list, in the order of the texts. There are no `places`.
 - What was not evaluated reads nothing: the branch of an `if` that was not taken, the right operand of an `and` or an `or` that the left one decided, the body of a `for`, `some` or `every` whose domain had no items. Every other part is read as `paths` says a text reads it. So for the same expression and context the paths of `paths` cover `reads`.
 - **Exact or wider, never narrower**, by the rule of `paths`: an evaluation with a context cut down to `reads` gives what the evaluation with the whole context gives.
-- A function that the text defines reads what its invocations evaluated, all of them together: a branch that one invocation took is read for every invocation. A function that the context holds is not in the text: when the evaluation reads it, every name of the context is read whole, as for `paths`.
+- A function that the text defines reads what its invocations evaluated, all of them together: a branch that one invocation took is read for every invocation. A function of the context (a context in FEEL format) is read the same way where `paths` follows it: one that is written as an entry of the context or of a context literal that is an entry reads what its invocations evaluated of its body (with `{rate: 2, cap: 10, fee: function(x) if x > cap then cap else x * rate}`, `fee(3)` reads `cap`, `fee` and `rate`, and `fee(30)` reads `cap` and `fee`). A function that the context holds anywhere else (an item of a list, an entry that copies another function) is not followed: when the evaluation reads it, every name of the context is read whole, as for `paths`. A function that the evaluation read as a value (in its result, a list, an argument of a built-in function) reads whole the names of every part of its body, evaluated or not: its value holds them.
 - A name that nothing gives (no construct of the text binds it, the context has none, it is no built-in function) is a path, read whole, with `missing: true`.
 - `null: true`: a read found the entry there and null, or the name of the context null. `missing: true`: a read found no entry (its context has none of the name), or the value above it null or not there, or nothing gives the name. An item that a filter dropped is not read by what reads the filter's result: for `sum(loans[item.active].payment)` a null payment of a loan that is not active sets nothing.
 - The two are said of a path only where the context has such a value. One read can be of several paths (a value that is one of several, a function invoked with different arguments): then each of those paths that has such a value is marked. Not marked: a name in the predicate of a filter that no item has, an item of a list that is null, and what `get value` and the other built-in functions read.
@@ -438,9 +438,24 @@ for `net operating income / sum(loans[status = "active"].payment)` with an outli
 - Whether the items of a list have an entry is read from the items of the `context`, all of
   them: a name of a predicate is listed as an entry of the item when an item has it (the items
   of a list need not be alike). An `outline` says the type of every item.
-- A function that a `context` holds (a context in FEEL format) is not in the text: when the
-  expression reads it, every name of the scope is listed as read whole. A function that the
-  text defines is followed into its body; when it invokes itself, what it gives is read whole.
+- A function that the text defines is followed into its body; when it invokes itself, what
+  it gives is read whole.
+- A function of the `context` (a context in FEEL format) is followed into its body too, when
+  it is written as an entry of the context, or as an entry of a context literal that is an
+  entry (`{rate: 2, fee: function(x) x * rate, limits: {low: 1, check: function(x) x > low}}`):
+  the function is a path (`fee`, `limits.check`), not read whole when it is only invoked, and
+  what its body reads of those contexts are paths (`fee(3)` reads `fee` and `rate`;
+  `limits.check(3)` reads `limits.check` and `limits.low`). An argument is read as far as the
+  body reads its parameter. A function that is read as a value (returned, put in a list,
+  passed to a built-in function, or inside a value that is read whole) can be invoked with any
+  argument, and its value holds what it closed over (the `feel` text of a function shows it):
+  the names that its body reads, of every part of the body, are listed as read whole. So is a
+  function that the text defines when it is read as a value.
+- A function that the `context` holds anywhere else is not followed: an item of a list, an
+  entry that copies another function (`g: fee`), one that an expression gives
+  (`h: if a then fee else other`). The text of the context does not say where its value was
+  written, so when the expression reads such a function, or a value with one inside, every
+  name of the scope is listed as read whole. A built-in function reads no name.
 - Without a `context` or an `outline`, the name of a built-in function is that function, not
   a name for the host to give.
 - Which values are lists is read from the `context` or the `outline`. Without one, an entry

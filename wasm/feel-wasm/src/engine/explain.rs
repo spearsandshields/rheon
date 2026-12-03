@@ -273,7 +273,7 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
     );
   }
   let mut warnings = unknown_fields(&req);
-  let scope = prepare_scope(req, unread, dialect, &mut warnings)?;
+  let (scope, written) = prepare_scope_written(req, unread, dialect, &mut warnings, false)?;
   let positioned = parse_positioned(&scope, dialect.rule(), &expression).map_err(|e| {
     let diagnostics = editor::diagnostics(&scope, &expression, dialect.rule());
     Failure::new("syntax-error", syntax_message(&e.to_string()), Some(diagnostics))
@@ -517,7 +517,8 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
           evaluator: prepare_traced(positioned.tree(), language, &tracing),
           seeing: None,
         };
-        let (answer, trace) = recording(plan, || answered(&scope, None, &program, error_mode, max_steps, warnings.clone(), started));
+        let scoped = Scoped { scope: &scope, written: &written };
+        let (answer, trace) = recording(plan, || answered(scoped, None, &program, error_mode, max_steps, warnings.clone(), started));
         match answer {
           // a limit that the evaluation which follows the nulls meets (the steps left) leaves
           // the answer of the evaluation of the request, and so does a trace that is not whole
@@ -821,6 +822,7 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
       }
       // the names that the text of a node reads, by the node
       let mut typing = Typing::new(&scope);
+      typing.given(written.given());
       let mut read: HashMap<usize, Vec<String>> = HashMap::new();
       let write_steps = |steps: &[Step], records: &mut String| {
         records.push('[');

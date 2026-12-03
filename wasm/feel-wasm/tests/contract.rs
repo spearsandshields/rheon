@@ -3671,10 +3671,14 @@ fn paths_are_what_an_expression_reads() {
     shown(&req(json!({"op": "paths", "expression": "loans[status = \"a\"].payment", "context": unlike}))),
     ["loans", "loans[].payment*", "loans[].status*"]
   );
-  // a function that a context of the scope holds is not in the text: it can read every name
-  // of that context
+  // a function that an entry of the context is, is followed into its body, which the text of
+  // the context has: it reads the entries that its body reads
   let held = req(json!({"op": "paths", "expression": "f() + 1", "contextFormat": "feel", "context": "{k: 5, m: {n: 1}, f: function() k}"}));
-  assert_eq!(shown(&held), ["f*", "k*", "m*"]);
+  assert_eq!(shown(&held), ["f", "k*"]);
+  // a function that the context holds where its text does not write it (an item of a list)
+  // can read every name of that context
+  let listed = req(json!({"op": "paths", "expression": "l[1]() + 1", "contextFormat": "feel", "context": "{k: 5, m: {n: 1}, l: [function() k]}"}));
+  assert_eq!(shown(&listed), ["k*", "l*", "l[]*", "m*"]);
   let not_read = req(json!({"op": "paths", "expression": "k + 1", "contextFormat": "feel", "context": "{k: 5, m: {n: 1}, f: function() k}"}));
   assert_eq!(shown(&not_read), ["k*"]);
   // unary tests read the tested value

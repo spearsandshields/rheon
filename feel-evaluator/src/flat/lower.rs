@@ -29,8 +29,9 @@ pub(crate) type Targets<'t> = crate::Tracing<'t>;
 /// expression, then that of the body of each function definition in it.
 ///
 /// With `seeing`, a noting instruction follows each part that an evaluation can leave out
-/// ([super::seen]).
-pub(crate) fn lower<'a>(resolved: Resolved<'a>, dialect: Dialect, targets: Option<&Targets<'_>>, seeing: bool) -> Result<Arc<Program>, Malformed<'a>> {
+/// ([super::seen]): it notes the number of its node with the mark given (none for an
+/// expression, [super::seen::CONTEXT] for the text of a context).
+pub(crate) fn lower<'a>(resolved: Resolved<'a>, dialect: Dialect, targets: Option<&Targets<'_>>, seeing: Option<u32>) -> Result<Arc<Program>, Malformed<'a>> {
   // the binders first, then the temporaries
   let binders = resolved.root.binders;
   let mut lower = Lower {
@@ -121,8 +122,9 @@ struct Lower<'r, 'a> {
   /// The nodes whose values a request asks for, each with its number: a recording instruction
   /// follows the value of such a node. None for a program that records nothing.
   targets: Option<&'r Targets<'r>>,
-  /// Whether a noting instruction follows each part that an evaluation can leave out.
-  seeing: bool,
+  /// With a mark: a noting instruction follows each part that an evaluation can leave out, and
+  /// notes the number of its node with the mark.
+  seeing: Option<u32>,
 }
 
 /// A proto of the program: the function of the resolution, and once its body is lowered, where
@@ -163,8 +165,8 @@ impl<'a> Lower<'_, 'a> {
   /// In a program that notes what ran: the node `node`, a part that an evaluation can leave
   /// out, has its value here.
   fn ran(&mut self, node: u32) {
-    if self.seeing {
-      self.builder.emit(Op::Ran { node });
+    if let Some(mark) = self.seeing {
+      self.builder.emit(Op::Ran { node: node | mark });
     }
   }
 
@@ -191,7 +193,10 @@ impl<'a> Lower<'_, 'a> {
       AstNode::Path(_, entry) | AstNode::Descendant(_, entry) => match self.resolved.nodes[node as usize].info {
         Info::Entry { name } => {
           let a = self.value(self.resolved.kids(node)[0], None)?;
-          if self.seeing && matches!(ast, AstNode::Path(..)) {
+          if let Some(mark) = self.seeing
+            && matches!(ast, AstNode::Path(..))
+          {
+            let node = node | mark;
             // the value is read there, not taken
             let a = match a.decode() {
               super::program::Operand::Take(slot) => Opnd::slot(slot),
@@ -892,8 +897,8 @@ impl<'a> Lower<'_, 'a> {
         self.builder.emit(Op::ItemSelf { dst, record, found: 0 })
       } else {
         let probe = self.builder.probe(ProbeInfo { record, name: read.name });
-        if self.seeing {
-          self.builder.emit(Op::SawProbe { probe, node });
+        if let Some(mark) = self.seeing {
+          self.builder.emit(Op::SawProbe { probe, node: node | mark });
         }
         self.builder.emit(Op::ProbeItem { dst, probe, found: 0 })
       });
@@ -929,8 +934,8 @@ impl<'a> Lower<'_, 'a> {
           first: read.name,
           region,
         });
-        if self.seeing {
-          self.builder.emit(Op::SawSearch { search, node });
+        if let Some(mark) = self.seeing {
+          self.builder.emit(Op::SawSearch { search, node: node | mark });
         }
         self.builder.emit(Op::Search { dst, search });
       }

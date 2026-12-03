@@ -65,16 +65,18 @@ pub(crate) fn kind_of(node: &AstNode) -> String {
 /// The evaluator of `node` in `dialect`, or the node that makes the tree malformed.
 pub(crate) fn lower(node: &AstNode, dialect: Dialect) -> Result<Evaluator, Malformed<'_>> {
   let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, None, false)?;
+  let program = lower::lower(resolved, dialect, None, None)?;
   Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
 }
 
 /// [lower] with a noting instruction after each part that an evaluation can leave out (a branch
 /// of an `if`, the right operand of `and` and `or`, the body of a loop): an evaluation inside
-/// [seen::seeing] notes which of them it evaluated.
-pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect) -> Result<Evaluator, Malformed<'_>> {
+/// [seen::seeing] notes which of them it evaluated. With `context`, the text is that of the
+/// context of other evaluations, and what the functions written in it note there is told apart
+/// from the notes of the expressions that invoke them.
+pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect, context: bool) -> Result<Evaluator, Malformed<'_>> {
   let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, None, true)?;
+  let program = lower::lower(resolved, dialect, None, Some(if context { seen::CONTEXT } else { 0 }))?;
   Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
 }
 
@@ -83,6 +85,6 @@ pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect) -> Result<Evaluator
 /// [trace::recording] keeps those values.
 pub(crate) fn lower_traced<'a>(node: &'a AstNode, dialect: Dialect, targets: &crate::Tracing<'_>) -> Result<Evaluator, Malformed<'a>> {
   let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, Some(targets), false)?;
+  let program = lower::lower(resolved, dialect, Some(targets), None)?;
   Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
 }

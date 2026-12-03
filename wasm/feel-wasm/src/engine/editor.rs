@@ -90,9 +90,15 @@ const TYPES_KEY: &str = "\u{1}types";
 
 /// The scope of an editor operation: from `context` as for `parse`, or from `outline`, which
 /// is returned beside it for what it says of its names ([Schema]).
-fn scope(mut req: Map<String, Json>, mut unread: Unread, dialect: Dialect) -> Result<(FeelScope, Option<Json>), Failure> {
+fn scope(req: Map<String, Json>, unread: Unread, dialect: Dialect) -> Result<(FeelScope, Option<Json>), Failure> {
+  scope_written(req, unread, dialect).map(|(scope, outline, _)| (scope, outline))
+}
+
+/// [scope] with how the context was written, for what an expression reads of it.
+fn scope_written(mut req: Map<String, Json>, mut unread: Unread, dialect: Dialect) -> Result<(FeelScope, Option<Json>, Written), Failure> {
   let Some(outline) = req.remove("outline") else {
-    return Ok((prepare_scope(req, unread, dialect, &mut vec![])?, None));
+    let (scope, written) = prepare_scope_written(req, unread, dialect, &mut vec![], false)?;
+    return Ok((scope, None, written));
   };
   if req.contains_key("context") || unread.context.is_some() {
     return fail("conflicting-fields", "give 'context' or 'outline', not both");
@@ -111,7 +117,7 @@ fn scope(mut req: Map<String, Json>, mut unread: Unread, dialect: Dialect) -> Re
   }
   req.insert("context".to_string(), context);
   let scope = prepare_scope(req, unread, dialect, &mut vec![])?;
-  Ok((scope, Some(outline)))
+  Ok((scope, Some(outline), Written::Data))
 }
 
 /// Where a part of an outline stands, written when a failure names it (`outline.order.lines[]`).
@@ -575,8 +581,9 @@ pub(super) fn syntax(mut req: Map<String, Json>, unread: Unread, started: Instan
   };
   // with names in scope, they are all the names there are: another name is unknown
   let known = req.contains_key("outline") || req.contains_key("context") || unread.context.is_some();
-  let (scope, outline) = scope(req, unread, dialect)?;
+  let (scope, outline, written) = scope_written(req, unread, dialect)?;
   let mut typing = Typing::new(&scope);
+  typing.given(written.given());
   let schema = Schema::read(&mut typing, outline.as_ref())?;
   let syntax = parse_tolerant_start(&scope, &expression, dialect.rule());
   let places = Places::new(&expression);
@@ -2035,8 +2042,9 @@ pub(super) fn paths(mut req: Map<String, Json>, unread: Unread, started: Instant
   let expression = expression(&mut req)?;
   // with names in scope, a name that nothing gives is unknown; without, it is a name to give
   let known = req.contains_key("outline") || req.contains_key("context") || unread.context.is_some();
-  let (scope, outline) = scope(req, unread, dialect)?;
+  let (scope, outline, written) = scope_written(req, unread, dialect)?;
   let mut typing = Typing::new(&scope);
+  typing.given(written.given());
   Schema::read(&mut typing, outline.as_ref())?;
   let positioned = parse_positioned(&scope, dialect.rule(), &expression).map_err(|e| {
     let diagnostics = diagnostics(&scope, &expression, dialect.rule());

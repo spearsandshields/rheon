@@ -247,3 +247,100 @@ fn an_entry_of_each_item_of_a_list_is_read() {
   assert_eq!(found("loans[2].payment", &context), ["loans[].payment: null"]);
   assert_eq!(found("loans[3].payment", &context), ["loans[].payment: missing"]);
 }
+
+/// A context written as FEEL, with functions that read its entries.
+const WRITTEN: &str = r#"{
+  rate: 2, cap: 10, unused: 5,
+  applicant: {income: null, age: 30},
+  fee: function(x) if x > cap then cap else x * rate,
+  income: function(a) a.income,
+  limits: {low: 1, high: 9, within: function(x) x >= low and x <= high and cap > 0}
+}"#;
+
+fn written(op: &str, expression: &str, context: &str) -> Json {
+  call(json!({"op": op, "expression": expression, "context": context, "contextFormat": "feel", "reads": op != "paths"}))
+}
+
+fn paths_of(response: &Json) -> Vec<String> {
+  assert_eq!(response["ok"], true, "{response}");
+  let mut texts: Vec<String> = response["paths"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|path| format!("{}{}", path["text"].as_str().unwrap(), if path["whole"] == true { "*" } else { "" }))
+    .collect();
+  texts.sort();
+  texts
+}
+
+#[test]
+fn a_function_of_the_context_reads_what_its_body_ran() {
+  // the entries that the body read, and no other name of the context
+  let response = written("evaluate", "fee(3)", WRITTEN);
+  assert_eq!(response["result"]["display"], "6");
+  assert_eq!(shown(&response), ["cap*", "fee", "rate*"]);
+  // the branch that the invocation did not take reads nothing
+  let response = written("evaluate", "fee(30)", WRITTEN);
+  assert_eq!(response["result"]["display"], "10");
+  assert_eq!(shown(&response), ["cap*", "fee"]);
+  // an argument is read as far as the body reads its parameter
+  let response = written("evaluate", "income(applicant)", WRITTEN);
+  assert_eq!(found_in(&response), ["applicant", "applicant.income* null", "income"]);
+  // a function of a context of the context reads the entries of both
+  let response = written("evaluate", "limits.within(5)", WRITTEN);
+  assert_eq!(shown(&response), ["cap*", "limits", "limits.high*", "limits.low*", "limits.within"]);
+  let response = written("evaluate", "limits.within(0)", WRITTEN);
+  assert_eq!(shown(&response), ["limits", "limits.low*", "limits.within"]);
+}
+
+#[test]
+fn the_paths_follow_a_function_of_the_context() {
+  assert_eq!(paths_of(&written("paths", "fee(3)", WRITTEN)), ["cap*", "fee", "rate*"]);
+  assert_eq!(paths_of(&written("paths", "income(applicant)", WRITTEN)), ["applicant", "applicant.income*", "income"]);
+  // a function that is read as a value can be invoked by what reads it: with any argument
+  assert_eq!(paths_of(&written("paths", "[fee]", WRITTEN)), ["cap*", "fee*", "rate*"]);
+  // a function that invokes another one, and itself
+  let context = "{base: 1, step: 2, other: 3, sum: function(n) if n <= 0 then base else step + sum(n - 1), twice: function(n) sum(n) * 2}";
+  assert_eq!(paths_of(&written("paths", "twice(3)", context)), ["base*", "step*", "sum", "twice"]);
+  let response = written("evaluate", "twice(3)", context);
+  assert_eq!(response["result"]["display"], "14");
+  assert_eq!(shown(&response), ["base*", "step*", "sum", "twice"]);
+}
+
+#[test]
+fn a_function_that_the_text_does_not_place_reads_every_name() {
+  // a function in a list, and one that an entry copies: where their values are is not written
+  let context = "{l: [1, function() top], top: 1, other: 2}";
+  assert_eq!(paths_of(&written("paths", "l[2]()", context)), ["l*", "l[]*", "other*", "top*"]);
+  assert_eq!(shown(&written("evaluate", "l[2]()", context)), ["l*", "l[]*", "other*", "top*"]);
+  let context = "{top: 1, f: function() top, m: f, other: 2}";
+  assert_eq!(paths_of(&written("paths", "m()", context)), ["f*", "m*", "other*", "top*"]);
+  // a function inside a value that is read whole
+  let context = "{top: 1, a: {g: function() top}, b: {l: [function() top]}, other: 2}";
+  assert_eq!(paths_of(&written("paths", "get value(a, \"g\" + \"\")()", context)), ["a*", "top*"]);
+  assert_eq!(paths_of(&written("paths", "count([b])", context)), ["a*", "b*", "other*", "top*"]);
+  // and a context without functions is read as one of data
+  assert_eq!(paths_of(&written("paths", "count([b])", "{top: 1, b: {l: [1]}, other: 2}")), ["b*"]);
+}
+
+/// The paths of `reads` with what they found.
+fn found_in(response: &Json) -> Vec<String> {
+  assert_eq!(response["ok"], true, "{response}");
+  let mut texts: Vec<String> = response["reads"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|path| {
+      let mut text = format!("{}{}", path["text"].as_str().unwrap(), if path["whole"] == true { "*" } else { "" });
+      if path["null"] == true {
+        text.push_str(" null");
+      }
+      if path["missing"] == true {
+        text.push_str(" missing");
+      }
+      text
+    })
+    .collect();
+  texts.sort();
+  texts
+}
