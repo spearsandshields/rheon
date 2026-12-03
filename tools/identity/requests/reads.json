@@ -1,0 +1,327 @@
+[
+  {
+    "op": "evaluate",
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": {
+      "applicant": {
+        "income": 5000,
+        "name": "ann"
+      },
+      "loans": [
+        {
+          "active": true,
+          "payment": 100
+        },
+        {
+          "active": false,
+          "payment": null
+        },
+        {
+          "active": true,
+          "payment": 50
+        }
+      ],
+      "rate": 2
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": {
+      "applicant": {
+        "income": null
+      },
+      "loans": [
+        {
+          "active": true,
+          "payment": 100
+        },
+        {
+          "active": false,
+          "payment": null
+        },
+        {
+          "active": true,
+          "payment": 50
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": {
+      "applicant": {},
+      "loans": [
+        {
+          "active": true,
+          "payment": 100
+        },
+        {
+          "active": false,
+          "payment": null
+        },
+        {
+          "active": true,
+          "payment": 50
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": {
+      "loans": [
+        {
+          "active": true,
+          "payment": 100
+        },
+        {
+          "active": false,
+          "payment": null
+        },
+        {
+          "active": true,
+          "payment": 50
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": {
+      "applicant": {
+        "income": 5000
+      },
+      "loans": [
+        {
+          "active": true
+        },
+        {
+          "active": true,
+          "payment": null
+        },
+        {
+          "payment": 1
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "sum(for l in loans[item.active] return l.payment)",
+    "context": {
+      "loans": [
+        {
+          "active": true,
+          "payment": null
+        },
+        {
+          "active": false
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "{f: function(l) l.payment, r: for l in loans[item.active] return f(l)}.r",
+    "context": {
+      "loans": [
+        {
+          "active": true,
+          "payment": null
+        },
+        {
+          "active": false
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if flag then a else b",
+    "context": {
+      "flag": true,
+      "a": 1,
+      "b": 2
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "if flag then a else b",
+    "context": {
+      "flag": null,
+      "a": 1,
+      "b": 2
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "flag and loan.amount > 1",
+    "context": {
+      "flag": false,
+      "loan": {
+        "amount": 3
+      }
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "flag or loan.amount > 1",
+    "context": {
+      "flag": false,
+      "loan": {
+        "amount": 3
+      }
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "for x in none return x * rate",
+    "context": {
+      "none": [],
+      "rate": 2
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "every x in full satisfies x > rate",
+    "context": {
+      "full": [
+        1,
+        2
+      ],
+      "rate": 2
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "{f: function(p) if flag then p.x else p.y, r: f(a)}.r",
+    "context": {
+      "a": {
+        "x": 1,
+        "y": 2,
+        "z": 3
+      },
+      "flag": true
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "a.x + bonus",
+    "context": {
+      "a": {
+        "x": 1
+      }
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "loans.payment",
+    "context": {
+      "loans": [
+        {
+          "payment": 1
+        },
+        {
+          "payment": null
+        },
+        {}
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "loans[active].payment",
+    "context": {
+      "loans": [
+        {
+          "active": null,
+          "payment": 1
+        },
+        {
+          "active": true,
+          "payment": 2
+        }
+      ]
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "[loan, book].paid",
+    "context": {
+      "loan": {
+        "paid": null
+      },
+      "book": {}
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "count(loans) + string(applicant)",
+    "context": {
+      "loans": [
+        1,
+        2
+      ],
+      "applicant": {
+        "name": "ann"
+      }
+    },
+    "reads": true
+  },
+  {
+    "op": "evaluate",
+    "expression": "f() + 1",
+    "context": "{k: 5, m: {n: 1}, f: function() k}",
+    "reads": true,
+    "contextFormat": "feel"
+  },
+  {
+    "op": "evaluate",
+    "expression": "> limit",
+    "context": {
+      "limit": 3,
+      "other": 1
+    },
+    "reads": true,
+    "dialect": "unaryTests",
+    "input": 5
+  },
+  {
+    "op": "evaluate",
+    "expression": "rate * 2",
+    "context": {
+      "rate": 2
+    },
+    "reads": false
+  },
+  {
+    "op": "evaluate",
+    "expression": "rate * 2",
+    "context": {
+      "rate": 2
+    },
+    "reads": "yes"
+  }
+]

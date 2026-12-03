@@ -396,6 +396,16 @@ fn max_steps(req: &Map<String, Json>) -> Result<Option<u64>, Failure> {
 }
 
 /// Takes the expression out of the request.
+/// The field `reads` of an evaluation request: whether its answers say the paths of the context
+/// that the evaluation read. It is taken out of the request.
+fn reads(req: &mut Map<String, Json>) -> Result<bool, Failure> {
+  match req.remove("reads") {
+    None | Some(Json::Null) => Ok(false),
+    Some(Json::Bool(reads)) => Ok(reads),
+    Some(other) => fail("invalid-field", format!("'reads' must be true or false, got {}", arg(&other))),
+  }
+}
+
 fn expression(req: &mut Map<String, Json>) -> Result<String, Failure> {
   match req.remove("expression") {
     Some(Json::String(e)) => Ok(e),
@@ -595,6 +605,7 @@ fn evaluate(mut req: Map<String, Json>, unread: Unread, started: Instant) -> Res
   let error_mode = error_mode(&req)?;
   let max_steps = max_steps(&req)?;
   let expression = expression(&mut req)?;
+  let reads = reads(&mut req)?;
   apply_tz_offset(&req)?;
   let mut warnings = unknown_fields(&req);
   let scope = prepare_scope(req, unread, dialect, &mut warnings)?;
@@ -605,6 +616,7 @@ fn evaluate(mut req: Map<String, Json>, unread: Unread, started: Instant) -> Res
     error_mode,
     max_steps,
     expression,
+    reads,
   };
   evaluation.run(&scope, None, warnings, started)
 }
@@ -618,6 +630,7 @@ fn evaluate(mut req: Map<String, Json>, unread: Unread, started: Instant) -> Res
 /// of the request is kept after it.
 fn evaluate_all(mut req: Map<String, Json>, unread: Unread, started: Instant) -> Result<String, Failure> {
   let language = language(&req)?;
+  let reads = reads(&mut req)?;
   apply_tz_offset(&req)?;
   let evaluations = match req.remove("evaluations") {
     Some(Json::Array(evaluations)) => evaluations,
@@ -642,7 +655,7 @@ fn evaluate_all(mut req: Map<String, Json>, unread: Unread, started: Instant) ->
       }
       // the `id` of an entry stands in its answer, also when the entry fails
       let id = evaluation.get("id").filter(|id| id.is_string() || id.is_number()).cloned();
-      match evaluate_one(evaluation, index, &scope, shared, language, has_question_mark) {
+      match evaluate_one(evaluation, index, &scope, shared, language, has_question_mark, reads) {
         Ok(response) => results.push_str(&response),
         Err(Failure { code, message, diagnostics }) => {
           let mut error = error_response(code, &message, diagnostics);
@@ -693,7 +706,7 @@ enum Entry<'a> {
 /// An expression that was parsed in a context, with what of the context its parse depends on.
 struct Prepared {
   names: Vec<Shape>,
-  evaluator: rheon_feel::Evaluator,
+  program: Program,
 }
 
 /// A part of what the parse of a text in a context depends on ([parse_names]): a name, or the
@@ -859,6 +872,7 @@ fn unknown_fields(fields: &Map<String, Json>) -> Vec<Warning> {
 /// its place and the others are answered; a failure of the request itself fails the request.
 /// Nothing of the request is kept after it.
 fn evaluate_each(mut req: Map<String, Json>, unread: Unread, started: Instant) -> Result<String, Failure> {
+  let reads = reads(&mut req)?;
   let request_warnings = unread_names(req.keys().map(String::as_str).chain(read_aside(&unread)), &EVALUATE_EACH_FIELDS, "an evaluateEach request");
   let dialect = dialect(&req)?;
   let language = language(&req)?;
@@ -916,18 +930,18 @@ fn evaluate_each(mut req: Map<String, Json>, unread: Unread, started: Instant) -
       let comparable = parse_names(&context, 0, &mut names);
       let scope: FeelScope = context.into();
       if comparable && prepared.as_ref().is_some_and(|prepared| prepared.names == names) {
-        let evaluator = &prepared.as_ref().expect("checked above").evaluator;
-        return answered(&scope, id, evaluator, error_mode, max_steps, warnings, entry_started);
+        let program = &prepared.as_ref().expect("checked above").program;
+        return answered(&scope, id, program, error_mode, max_steps, warnings, entry_started);
       }
-      let evaluator = program(parse_node(&scope, dialect, &expression)?, dialect, language);
+      let program = program(parse_node(&scope, dialect, &expression)?, dialect, language, reads);
       if comparable {
         let kept = prepared.insert(Prepared {
           names: std::mem::take(&mut names),
-          evaluator,
+          program,
         });
-        answered(&scope, id, &kept.evaluator, error_mode, max_steps, warnings, entry_started)
+        answered(&scope, id, &kept.program, error_mode, max_steps, warnings, entry_started)
       } else {
-        answered(&scope, id, &evaluator, error_mode, max_steps, warnings, entry_started)
+        answered(&scope, id, &program, error_mode, max_steps, warnings, entry_started)
       }
     });
     match answer {
@@ -961,6 +975,7 @@ fn evaluate_one(
   shared: &rheon_feel_parser::Shared,
   language: rheon_feel_evaluator::Dialect,
   has_question_mark: bool,
+  reads: bool,
 ) -> Result<String, Failure> {
   let shared = Some(shared);
   let started = Instant::now();
@@ -996,6 +1011,7 @@ fn evaluate_one(
     error_mode,
     max_steps,
     expression,
+    reads,
   };
   let depth = scope.depth();
   if let Some(value) = tested {
@@ -1018,6 +1034,8 @@ struct Evaluation {
   error_mode: ErrorMode,
   max_steps: Option<u64>,
   expression: String,
+  /// Whether the answer says the paths of the context that the evaluation read.
+  reads: bool,
 }
 
 impl Evaluation {
@@ -1032,43 +1050,70 @@ impl Evaluation {
       error_mode,
       max_steps,
       expression,
+      reads,
     } = self;
     let node = parse_node_sharing(scope, shared, dialect, &expression)?;
-    evaluated(scope, id, dialect, language, error_mode, max_steps, node, warnings, started)
+    let program = program(node, dialect, language, reads);
+    answered(scope, id, &program, error_mode, max_steps, warnings, started)
   }
 }
 
-/// Evaluates a parsed expression in `scope` and returns the text of the response.
-#[allow(clippy::too_many_arguments)]
-fn evaluated(
-  scope: &FeelScope,
-  id: Option<String>,
-  dialect: Dialect,
-  language: rheon_feel_evaluator::Dialect,
-  error_mode: ErrorMode,
-  max_steps: Option<u64>,
-  node: AstNode,
-  warnings: Vec<Warning>,
-  started: Instant,
-) -> Result<String, Failure> {
-  let evaluator = program(node, dialect, language);
-  answered(scope, id, &evaluator, error_mode, max_steps, warnings, started)
+/// A parsed expression that can be evaluated.
+struct Program {
+  evaluator: rheon_feel::Evaluator,
+  /// For a request with `reads`: the tree that the evaluator is of, which notes what an
+  /// evaluation ran ([rheon_feel_evaluator::prepare_seeing]).
+  seeing: Option<AstNode>,
 }
 
-/// The evaluator of a parsed expression; of unary tests, the test of the value `?`.
-fn program(node: AstNode, dialect: Dialect, language: rheon_feel_evaluator::Dialect) -> rheon_feel::Evaluator {
+/// The evaluator of a parsed expression; of unary tests, the test of the value `?`. With
+/// `reads`, one whose evaluations say what they read.
+fn program(node: AstNode, dialect: Dialect, language: rheon_feel_evaluator::Dialect, reads: bool) -> Program {
   let node = match dialect {
     Dialect::UnaryTests => AstNode::In(Box::new(AstNode::Name(question_mark())), Box::new(node)),
     _ => node,
   };
-  rheon_feel_evaluator::prepare_with_dialect(&node, language)
+  if reads {
+    Program {
+      evaluator: rheon_feel_evaluator::prepare_seeing(&node, language),
+      seeing: Some(node),
+    }
+  } else {
+    Program {
+      evaluator: rheon_feel_evaluator::prepare_with_dialect(&node, language),
+      seeing: None,
+    }
+  }
 }
 
-/// Evaluates `evaluator` in `scope` and returns the text of the response.
+/// The paths of the scope that an evaluation of `tree` read, as the fields `reads` and
+/// `readsComplete` of its answer: `seen` is what the evaluation ran.
+fn reads_text(scope: &FeelScope, tree: &AstNode, seen: &rheon_feel_evaluator::Seen) -> Result<String, Failure> {
+  let read = rheon_feel_evaluator::Typing::new(scope).reads_seen(tree, seen);
+  let paths: Vec<Json> = read
+    .paths
+    .iter()
+    .map(|path| {
+      let segments: Vec<Json> = path
+        .segments
+        .iter()
+        .map(|segment| match segment {
+          rheon_feel_evaluator::Segment::Entry(name) => json!(name.to_string()),
+          rheon_feel_evaluator::Segment::Items => json!([]),
+        })
+        .collect();
+      json!({"path": segments, "text": rheon_feel_evaluator::path_text(&path.segments), "whole": path.whole, "null": path.null, "missing": path.missing})
+    })
+    .collect();
+  let paths = serde_json::to_string(&paths).or_else(|e| fail("serialization", format!("failed to serialize response: {e}")))?;
+  Ok(format!(",\"reads\":{paths},\"readsComplete\":{}", read.complete))
+}
+
+/// Evaluates `program` in `scope` and returns the text of the response.
 fn answered(
   scope: &FeelScope,
   id: Option<String>,
-  evaluator: &rheon_feel::Evaluator,
+  program: &Program,
   error_mode: ErrorMode,
   max_steps: Option<u64>,
   mut warnings: Vec<Warning>,
@@ -1079,7 +1124,15 @@ fn answered(
     Some(steps) => Session::new().with_step_budget(steps),
     None => Session::new(),
   };
-  let (value, diagnostics) = session.run(|| diagnostics::collect(|| evaluator(scope))).into_result().or_else(|abort| {
+  let run = || session.run(|| diagnostics::collect(|| (program.evaluator)(scope)));
+  let (outcome, seen) = match &program.seeing {
+    Some(_) => {
+      let (outcome, seen) = rheon_feel_evaluator::seeing(run);
+      (outcome, Some(seen))
+    }
+    None => (run(), None),
+  };
+  let (value, diagnostics) = outcome.into_result().or_else(|abort| {
     let code = match &abort {
       diagnostics::Abort::CallDepth { .. } => "limit-calls",
       diagnostics::Abort::ValueDepth { .. } => "limit-depth",
@@ -1106,9 +1159,13 @@ fn answered(
       .collect(),
   ))?;
   let diagnostics = text_of(json!({ "count": diagnostics.count, "messages": diagnostics.messages }))?;
+  let reads = match (&program.seeing, &seen) {
+    (Some(tree), Some(seen)) => reads_text(scope, tree, seen)?,
+    _ => String::new(),
+  };
   // the time includes the writing of the result, as it did when the result was a tree
   let elapsed = elapsed_micros(started);
-  let mut response = String::with_capacity(result.len() + warnings.len() + diagnostics.len() + 80);
+  let mut response = String::with_capacity(result.len() + warnings.len() + diagnostics.len() + reads.len() + 80);
   response.push_str("{\"diagnostics\":");
   response.push_str(&diagnostics);
   response.push_str(",\"elapsedMicros\":");
@@ -1117,7 +1174,9 @@ fn answered(
     response.push_str(",\"id\":");
     response.push_str(&id);
   }
-  response.push_str(",\"ok\":true,\"result\":");
+  response.push_str(",\"ok\":true");
+  response.push_str(&reads);
+  response.push_str(",\"result\":");
   response.push_str(&result);
   response.push_str(",\"warnings\":");
   response.push_str(&warnings);

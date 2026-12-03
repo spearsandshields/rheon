@@ -513,8 +513,11 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
         call: &call_number,
       };
       if evaluated.is_none() {
-        let evaluator = prepare_traced(positioned.tree(), language, &tracing);
-        let (answer, trace) = recording(plan, || answered(&scope, None, &evaluator, error_mode, max_steps, warnings.clone(), started));
+        let program = Program {
+          evaluator: prepare_traced(positioned.tree(), language, &tracing),
+          seeing: None,
+        };
+        let (answer, trace) = recording(plan, || answered(&scope, None, &program, error_mode, max_steps, warnings.clone(), started));
         match answer {
           // a limit that the evaluation which follows the nulls meets (the steps left) leaves
           // the answer of the evaluation of the request, and so does a trace that is not whole
