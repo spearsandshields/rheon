@@ -170,3 +170,17 @@ fn _0028() {
   let node = parse_unary_tests(&scope!(), "!=5").unwrap();
   assert_eq!("[]", format!("{}", ClosureBuilder::from_node(&node)));
 }
+
+/// A name that is read under a path whose base is no name is a name of the closure: the base
+/// is an expression of its own, and the path is no name.
+#[test]
+fn a_name_under_a_path_with_another_base_is_closed_over() {
+  let closure = |text: &str| format!("{}", ClosureBuilder::from_node(&parse_expression(&scope!(), text).unwrap()));
+  assert_eq!("[x]", closure("function() x[1].v"));
+  assert_eq!("[x]", closure("function() {r: x}.r"));
+  assert_eq!("[string,x]", closure("function() string(x).length"));
+  assert_eq!("[x,y]", closure("function() [x, y][1].a.b"));
+  // a path of names is one name, as before
+  assert_eq!("[x.v.w]", closure("function() x.v.w"));
+  assert_eq!("[x.v,y]", closure("function() x.v + y"));
+}

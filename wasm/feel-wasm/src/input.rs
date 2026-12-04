@@ -5,6 +5,8 @@ use rheon_feel::diagnostics;
 use rheon_feel::message::{MessageArg, Size, arg};
 use rheon_feel::values::{TypeOf, Value};
 use rheon_feel::{FeelNumber, FeelScope, Name};
+use rheon_feel_evaluator::Noted;
+use rheon_feel_parser::AstNode;
 use serde_json::{Map, Value as Json};
 use std::fmt;
 use std::sync::Arc;
@@ -196,19 +198,31 @@ pub fn json_object_into_context(map: Map<String, Json>, path: &Path, warnings: &
 /// Evaluates a FEEL context literal (e.g. `{a: 1, "Grace's age": 40}`) into a FEEL context,
 /// adding the warnings of its evaluation to `warnings`. An empty / blank string is an empty
 /// context.
-pub fn feel_context(text: &str, warnings: &mut Vec<Warning>) -> Result<FeelContext, String> {
+///
+/// The tree of the text is returned beside the context (none for an empty text): it says where
+/// the functions of the context are written. With `noting`, those functions note what they run
+/// in the evaluations that invoke them ([rheon_feel_evaluator::evaluate_seeing]), which is said
+/// beside the tree.
+#[allow(clippy::type_complexity)]
+pub fn feel_context(text: &str, warnings: &mut Vec<Warning>, noting: bool) -> Result<(FeelContext, Option<(AstNode, Option<Noted>)>), String> {
   if rheon_feel::names::trim(text).is_empty() {
-    return Ok(FeelContext::default());
+    return Ok((FeelContext::default(), None));
   }
   let scope = FeelScope::default();
   let node = rheon_feel_parser::parse_context(&scope, text).map_err(|e| format!("invalid FEEL context: {e}"))?;
   crate::engine::check_ast_depth(&node).map_err(|e| format!("invalid FEEL context: {e}"))?;
   // the context's errors are not counted in the response, only its warnings are reported
-  let (outcome, diagnostics) = diagnostics::collect(|| rheon_feel_evaluator::evaluate(&scope, &node));
+  let ((outcome, noted), diagnostics) = diagnostics::collect(|| match noting {
+    true => {
+      let (outcome, noted) = rheon_feel_evaluator::evaluate_seeing(&scope, &node);
+      (outcome, Some(noted))
+    }
+    false => (rheon_feel_evaluator::evaluate(&scope, &node), None),
+  });
   let value = outcome.into_result().map_err(|abort| abort.to_string())?;
   warnings.extend(diagnostics.warnings().iter().map(Warning::from));
   match value {
-    Value::Context(ctx) => Ok(Arc::unwrap_or_clone(ctx)),
+    Value::Context(ctx) => Ok((Arc::unwrap_or_clone(ctx), Some((node, noted)))),
     Value::Null(Some(reason)) => Err(format!("FEEL context evaluated to null: {reason}")),
     other => Err(format!("FEEL context literal expected, it evaluated to {} ({})", arg(&other), arg(&TypeOf(&other)))),
   }

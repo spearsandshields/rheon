@@ -450,6 +450,42 @@ impl<'p> Vm<'p> {
             super::trace::entered();
           }
         }
+        Op::Ran { node } => super::seen::ran(node),
+        Op::SawEntry { a, name, node } => {
+          if super::seen::active() {
+            let name = &program.names[name as usize];
+            let found = match a.decode() {
+              Operand::Slot(slot) | Operand::Take(slot) => super::seen::entry_of(self.slot(slot), name),
+              Operand::Const(index) => super::seen::entry_of(&self.act.program.consts[index as usize], name),
+            };
+            super::seen::note(node, found);
+          }
+        }
+        Op::SawSearch { search, node } => {
+          if super::seen::active() {
+            // the entry that the last segment names, of the value of the segments before it
+            let info = program.searches[search as usize];
+            let region = if info.region == NONE { self.bottom_region() } else { info.region };
+            if let Some((last, before)) = program.name_lists[info.segments as usize].split_last()
+              && !before.is_empty()
+            {
+              // a first segment that nothing gives is no read of an entry: the predicate of a
+              // filter is evaluated outside the filter first, where no item gives its names
+              if let Some(base) = self.search_from(region, info.first, before) {
+                super::seen::note(node, super::seen::entry_of(&base, last));
+              }
+            }
+          }
+        }
+        Op::SawProbe { probe, node } => {
+          if super::seen::active() {
+            let probe = program.probes[probe as usize];
+            if let Some(item @ Value::Context(_)) = self.filter_of(self.act.records, probe.record).item() {
+              let found = super::seen::entry_of(item, &program.names[probe.name as usize]);
+              super::seen::note(node, found);
+            }
+          }
+        }
         Op::Record { src, target } => {
           if super::trace::wants(target) {
             let value = match src.decode() {
@@ -995,6 +1031,19 @@ impl<'p> Vm<'p> {
       Some(home) => Some(Arc::clone(home)),
       None => self.act.function.as_ref().and_then(|function| function.home.clone()),
     }
+  }
+
+  /// The value of the entry `name` of the innermost context literal around the position of the
+  /// run that has such an entry, when the entry has its value.
+  fn valued_at_home(&self, name: &Name) -> Option<Value> {
+    let mut home = self.home();
+    while let Some(entries) = home {
+      if entries.has(name) {
+        return entries.entry(name);
+      }
+      home = entries.parent().cloned();
+    }
+    None
   }
 
   /// The value of `name` in the homes of `function`, innermost first: the entry of a context
@@ -1554,8 +1603,10 @@ impl<'p> Vm<'p> {
   /// that its body reads: the value of the name, with the number of its segments; or, when the
   /// innermost scope that has the first segment has not the others, the value of the first
   /// segment alone, with 1, so that the body reads the name there (it has no value) and not in a
-  /// scope further out. An entry of a context literal is not kept so: the body reads it where
-  /// the function is written, when the entry has its value.
+  /// scope further out. Of an entry of a context literal the first segment is kept when the
+  /// entry has its value: the body reads the entry where the function is written while the
+  /// evaluation runs, and what was kept after it (a function of the context of a host outlives
+  /// the evaluation of that context). An entry that has no value yet is not kept.
   #[cold]
   #[inline(never)]
   fn captured(&self, region: u32, first: u32, segments: &[Name]) -> Option<(usize, Value)> {
@@ -1576,7 +1627,11 @@ impl<'p> Vm<'p> {
           layout.find(first, visible).map(|place| {
             let value = vm.place(act, place);
             let found = search_in(&value, &segments[1..]);
-            (found, (layout.kind != LayoutKind::Context).then_some(value))
+            let first = match layout.kind {
+              LayoutKind::Context => vm.valued_at_home(head),
+              _ => Some(value),
+            };
+            (found, first)
           })
         }
         RegionKind::Item { record } => {

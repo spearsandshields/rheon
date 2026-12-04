@@ -91,7 +91,13 @@ fn todays_scoping_is_pinned() {
   pin(r#"{f: function(a, b) x < 2, x: 1, r: sort([2, 1], f)}.r"#, r#"[1, 2]"#, &[], 0);
   pin(r#"{x: 1, r: sort([2, 1], function(a, b) x < 2)}.r"#, r#"[1, 2]"#, &[], 0);
   pin(r#"{a: {b: 1}, f: function() a.b}.f"#, r#"FunctionDefinition([],_,false,[a.b],{a: {b: 1}},Any)"#, &[], 0);
-  pin(r#"{g: function() {b: 2}, f: function() g().b}.f"#, r#"FunctionDefinition([],_,false,[b],{},Any)"#, &[], 0);
+  // the name under the path is closed over, not the entry that the path reads of the result
+  pin(
+    r#"{g: function() {b: 2}, f: function() g().b}.f"#,
+    r#"FunctionDefinition([],_,false,[g],{g: FunctionDefinition([],_,false,[],{},Any)},Any)"#,
+    &[],
+    0,
+  );
   pin(
     r#"{mk: function(n) function(m) n + m, r: mk(1)}.r"#,
     r#"FunctionDefinition([(Name("m"), Any)],_,false,[n],{n: 1},Any)"#,

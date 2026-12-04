@@ -191,6 +191,18 @@ pub(crate) enum Op {
   /// The invocation `site` of a request is about to invoke `function`, or with `done` has ended
   /// ([super::trace]).
   TraceCall { site: Ix, function: Opnd, done: bool },
+  /// The node `node`, a part that an evaluation can leave out, has its value ([super::seen]):
+  /// only in a program compiled to note what an evaluation ran.
+  Ran { node: Ix },
+  /// The node `node` is about to read the entry `names[name]` of the value of `a`
+  /// ([super::seen]): only in a program compiled to note what an evaluation ran.
+  SawEntry { a: Opnd, name: Ix, node: Ix },
+  /// The node `node` is about to read the qualified name of `searches[search]`
+  /// ([super::seen]): only in a program compiled to note what an evaluation ran.
+  SawSearch { search: Ix, node: Ix },
+  /// The node `node` is about to read the name of `probes[probe]` from the item of its filter
+  /// ([super::seen]): only in a program compiled to note what an evaluation ran.
+  SawProbe { probe: Ix, node: Ix },
   /// The body of a function is entered, or with `left` has its value ([super::trace]): in every
   /// body of a program compiled for a request that asks for records.
   TraceBody { left: bool },
@@ -553,7 +565,16 @@ impl Program {
         }
         Op::Warn { msg, .. } => check.index(msg, self.messages.len(), "message out of range")?,
         Op::Record { src, .. } => check.opnd(src)?,
-        Op::TraceLoop { .. } | Op::TraceStep { .. } | Op::TraceBody { .. } => {}
+        Op::TraceLoop { .. } | Op::TraceStep { .. } | Op::TraceBody { .. } | Op::Ran { .. } => {}
+        Op::SawEntry { a, name, .. } => {
+          check.opnd(a)?;
+          check.index(name, self.names.len(), "name out of range")?;
+        }
+        Op::SawSearch { search, .. } => {
+          let info = check.index(search, self.searches.len(), "search out of range").map(|()| self.searches[search as usize])?;
+          check.index(info.segments, self.name_lists.len(), "name list out of range")?;
+        }
+        Op::SawProbe { probe, .. } => check.index(probe, self.probes.len(), "probe out of range")?,
         Op::TraceCall { function, .. } => check.opnd(function)?,
         Op::LoadName { dst, name, cell } => {
           check.slot(dst)?;
@@ -728,7 +749,7 @@ impl Program {
         Op::FilterStep { record, .. } | Op::ItemSelf { record, .. } if records.get(record as usize).is_none_or(|record| record.0) => {
           return fail("no filter of the record is open");
         }
-        Op::ProbeItem { probe, .. }
+        Op::ProbeItem { probe, .. } | Op::SawProbe { probe, .. }
           if self
             .probes
             .get(probe as usize)

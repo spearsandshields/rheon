@@ -42,6 +42,35 @@ pub fn prepare_traced(node: &AstNode, dialect: Dialect, targets: &crate::Tracing
   })
 }
 
+/// Builds the evaluator of an expression as [prepare_with_dialect] does, with a note of each part
+/// that an evaluation can leave out (a branch of an `if`, the right operand of `and` and `or`,
+/// the body of a loop): an evaluation inside [seeing](crate::seeing) says which of them it
+/// evaluated, for [Typing::reads_seen](crate::Typing::reads_seen). The evaluation is that of
+/// [prepare_with_dialect]: its value, its errors and its steps.
+pub fn prepare_seeing(node: &AstNode, dialect: Dialect) -> Evaluator {
+  diagnostics::one_evaluation(match crate::flat::lower_seeing(node, dialect, false) {
+    Ok(evaluator) => evaluator,
+    Err(malformed) => {
+      let message = malformed.message();
+      Box::new(move |_: &FeelScope| value_null!(message))
+    }
+  })
+}
+
+/// Evaluates `node`, the text of a context, as [evaluate] does, with the notes of
+/// [prepare_seeing] in the functions written in it: an evaluation inside
+/// [seeing](crate::seeing) that invokes such a function says which parts of its body it
+/// evaluated, for [Typing::reads_seen](crate::Typing::reads_seen) of a typing that was given the
+/// same `node` ([ContextText::new](crate::ContextText::new), which takes what this gives beside
+/// the value).
+pub fn evaluate_seeing(scope: &FeelScope, node: &AstNode) -> (Outcome<Value>, crate::Noted) {
+  let outcome = Session::new().run(|| match crate::flat::lower_seeing(node, Dialect::Feel, true) {
+    Ok(evaluator) => evaluator(scope),
+    Err(malformed) => value_null!(malformed.message()),
+  });
+  (outcome, crate::Noted(()))
+}
+
 /// The evaluator of `node` in `dialect`, the flat evaluator's. A malformed tree (of a shape that
 /// the parser never produces) evaluates to null with one error, recorded at every evaluation.
 pub(crate) fn build(node: &AstNode, dialect: Dialect) -> Evaluator {

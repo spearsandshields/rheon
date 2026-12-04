@@ -61,6 +61,11 @@ impl Home {
     self.values.read().ok()?.get(index)?.clone()
   }
 
+  /// Whether the home has an entry `name`, with its value or before it has one.
+  pub fn has(&self, name: &Name) -> bool {
+    self.names.iter().any(|entry| entry == name)
+  }
+
   /// The home around this one.
   pub fn parent(&self) -> Option<&Arc<Home>> {
     self.parent.as_ref()

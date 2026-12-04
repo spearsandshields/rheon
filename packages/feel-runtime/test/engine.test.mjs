@@ -86,6 +86,28 @@ test('real worker: evaluateEach answers every entry as evaluate does', async (t)
   assert.equal(engine.workerStarts, 1);
 });
 
+test('real worker: reads says the paths of the context that an evaluation read', async (t) => {
+  const engine = await FeelEngine.create({ wasmModule: module, createWorker: createNodeWorker, timeoutMs: 10000 });
+  t.after(() => engine.dispose());
+  const expression = 'if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income';
+  const loans = [{ active: true, payment: 100 }, { active: false, payment: null }, { active: true, payment: 50 }];
+  const shown = (answer) => answer.reads.map((read) => `${read.text}${read.null ? ' null' : ''}${read.missing ? ' missing' : ''}`);
+  const read = await engine.evaluate({ expression, context: { applicant: { income: 5000 }, loans }, reads: true });
+  assert.equal(read.result.display, '0.03');
+  assert.deepEqual(shown(read), ['applicant', 'applicant.income', 'loans', 'loans[].active', 'loans[].payment']);
+  assert.equal(read.readsComplete, true);
+  // the branch that was not taken reads nothing
+  const none = await engine.evaluate({ expression, context: { applicant: { income: null }, loans }, reads: true });
+  assert.deepEqual(shown(none), ['applicant', 'applicant.income null']);
+  // without the field an answer has no reads
+  const plain = await engine.evaluate({ expression, context: { applicant: { income: 5000 }, loans } });
+  assert.equal('reads' in plain, false);
+  const all = await engine.evaluateAll({ context: { flag: true, a: 1 }, reads: true, evaluations: [{ expression: 'if flag then a else b' }] });
+  assert.deepEqual(shown(all.results[0]), ['a', 'flag']);
+  const each = await engine.evaluateEach({ expression: 'if flag then a else b', reads: true, entries: [{ context: { flag: false, a: 1 } }] });
+  assert.deepEqual(shown(each.results[0]), ['b missing', 'flag']);
+});
+
 test('real worker: timeout terminates the worker, next request works on a fresh one', async (t) => {
   const engine = await FeelEngine.create({ wasmModule: module, createWorker: createNodeWorker, timeoutMs: 400 });
   t.after(() => engine.dispose());

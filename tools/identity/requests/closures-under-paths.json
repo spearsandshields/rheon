@@ -1,0 +1,82 @@
+[
+ {
+  "op": "evaluate",
+  "expression": "{f: (for x in [[{v: 5}]] return function() x[1].v)[1], r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (for x in [5] return function() {r: x}.r)[1], r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (for x in [5] return function() string(x).length)[1], r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (function(x) function() {r: x}.r)(5), r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (function(x) function() [x, 1][1].y)({y: 7}), r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (function(x) function() abs(x).y)(5), r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (for x in [5] return function() x)[1], r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "{f: (for x in [{v: 5}] return function() x.v)[1], r: f()}.r"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{loans: [{paid: false}], book: {loans: [{paid: true}], fn: function() loans.paid}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{book: {loans: [{paid: 2}], fn: function() loans[1].paid}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{book: {d: date(\"2020-01-02\"), fn: function() d.year}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{loans: [1], book: {loans: [2], fn: function() {r: loans}.r}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{book: {loans: [2], fn: function() count(loans)}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{k: {v: 1}, book: {k: {v: 2}, fn: function() k.v}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "book.fn()",
+  "contextFormat": "feel",
+  "context": "{loans: [1], book: {loans: [2], fn: function() [1, 2][loans = [2]]}}"
+ },
+ {
+  "op": "evaluate",
+  "expression": "fn()",
+  "contextFormat": "feel",
+  "context": "{loans: [{paid: true}], fn: function() loans.paid}"
+ }
+]

@@ -22,10 +22,11 @@ mod macros;
 mod session;
 mod tests;
 
-pub use crate::analysis::{MissingEntry, ReadPath, Reads, Segment, TypeId, Typing, path_text};
+pub use crate::analysis::{ContextText, Given, MissingEntry, ReadPath, Reads, Segment, TypeId, Typing, path_text};
 pub use crate::bfeel::Dialect;
 pub use crate::evaluators::*;
 pub use crate::filters::FilterExpressionEvaluator;
+pub use crate::flat::seen::{Noted, Seen, seeing};
 pub use crate::flat::trace::{Follow, FollowNode, FollowPart, Followed, PartFrame, Plan, Recorded, Step, Trace, Tracing, Wanted, body, parts, recording};
 pub use crate::infer::{infer_type, infer_type_with, members_of, type_of_text, type_of_value};
 pub use crate::invocation::MAX_CALL_DEPTH;

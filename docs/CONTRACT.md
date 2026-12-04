@@ -39,14 +39,16 @@ A Rust panic aborts the instance (`unreachable` trap). The host must treat the i
   "now": "2026-01-01T10:00:00Z",              // optional: the instant now()/today() read instead of the clock
   "language": "feel" | "b-feel",             // evaluate; default "feel"; "b-feel" is DMN 1.6 chapter 11
   "errorMode": "lenient" | "strict",         // evaluate; default "lenient" (DMN 1.6 §7.3.8)
-  "maxSteps": 1000000                        // evaluate; optional: a budget of steps, a positive integer; no default
+  "maxSteps": 1000000,                       // evaluate; optional: a budget of steps, a positive integer; no default
+  "reads": true                              // evaluate; optional: the answer says the paths of the context that the evaluation read (§3)
 }
 ```
 
-- A field that a request does not have (a misspelt `errorMode`, say) is not read, and the request is answered as without it. An evaluation says so in a warning that names the field: in `warnings` for `evaluate`, in `contextWarnings` for the fields of an `evaluateAll` request, and in the `warnings` of an entry for the fields of that entry (for `evaluateEach`, also for the fields of the request, which has no warnings of its own). An `evaluateAll` or `evaluateEach` request and their entries are read for the fields each has: an `evaluateAll` request `op`, `context`, `contextFormat`, `tzOffsetMinutes`, `now`, `language` and `evaluations`, an entry of `evaluations` `id`, `dialect`, `expression`, `input`, `errorMode` and `maxSteps`; an `evaluateEach` request `op`, `dialect`, `expression`, `contextFormat`, `tzOffsetMinutes`, `now`, `language`, `errorMode`, `maxSteps` and `entries`, an entry of `entries` `id`, `context` and `input`. A field written in the wrong place (`maxSteps` in an entry of `entries`, `errorMode` in an `evaluateAll` request) is not read there, and the warning says which fields that place has. The other operations have no warnings and say nothing.
+- A field that a request does not have (a misspelt `errorMode`, say) is not read, and the request is answered as without it. An evaluation says so in a warning that names the field: in `warnings` for `evaluate`, in `contextWarnings` for the fields of an `evaluateAll` request, and in the `warnings` of an entry for the fields of that entry (for `evaluateEach`, also for the fields of the request, which has no warnings of its own). An `evaluateAll` or `evaluateEach` request and their entries are read for the fields each has: an `evaluateAll` request `op`, `context`, `contextFormat`, `tzOffsetMinutes`, `now`, `language`, `reads` and `evaluations`, an entry of `evaluations` `id`, `dialect`, `expression`, `input`, `errorMode` and `maxSteps`; an `evaluateEach` request `op`, `dialect`, `expression`, `contextFormat`, `tzOffsetMinutes`, `now`, `language`, `errorMode`, `maxSteps`, `reads` and `entries`, an entry of `entries` `id`, `context` and `input`. A field written in the wrong place (`maxSteps` in an entry of `entries`, `errorMode` in an `evaluateAll` request) is not read there, and the warning says which fields that place has. The other operations have no warnings and say nothing.
 - `language: "b-feel"` evaluates in B-FEEL (DMN 1.6 chapter 11): null only means missing data; where FEEL returns null for an error, B-FEEL returns `false` (boolean operators and functions; `true` for `!=`), the default of the function's result type (`0`, `""`, the epoch, `P0M`, `[]`, `(0..0)`), or converts mismatched arithmetic operands (`"The result is: " + 1` = `"The result is: 1"`, `1 + null` = `1`). The FEEL error behind such a result is listed among the `warnings`, not among the `diagnostics` errors: B-FEEL defines the result as normal (chapter 11, 11.1), so it is not counted and `errorMode: "strict"` accepts it. These are the errors of the operation whose answer B-FEEL defines: a comparison, `between` and `in` (with the tests of a list of tests), the arithmetic operator, a built-in call, and a domain of `some` or `every` that is no iteration context; an error of an operand that B-FEEL does not replace stays an error.
 - `errorMode: "strict"`: when any error occurred during the evaluation (a null created with an error reason, see `diagnostics`; in B-FEEL not the errors behind its defaults, which are warnings), the response is an `evaluation` error whose message is `strict error mode: <first error>`, instead of a result. `"lenient"` returns the result and lists the errors.
 - `maxSteps`: a budget for one evaluation. Every function call (of a user-defined, built-in or model function) and every item that a `for`, `some`, `every` or a filter visits is a step. The step after the last one of the budget stops the evaluation, and the response is an `evaluation` error with the message `evaluation took more than <maxSteps> steps; evaluation stopped`. Without the field an evaluation has no budget of steps; the limits of §1 still bound it. A value that is not a positive integer is a `request` error.
+- `reads: true`: each answer says what its evaluation read of the context (§3, `reads`). It is a field of an `evaluate` request, and of an `evaluateAll` or `evaluateEach` request for all its evaluations. Without it nothing is noted. A value that is not `true` or `false` is a `request` error.
 
 - `dialect` names the start rule of the grammar that the text is read as (DMN 1.7 Beta 1, 10.3.1.2 and 9.2), in every op that takes an expression:
   - `"expression"` (default): an expression; `"unaryTests"`: unary tests of the value `input`.
@@ -88,6 +90,8 @@ Success:
   },
   "warnings": [ { "code": "string", "message": "string" } ],  // the codes: below
   "diagnostics": { "count": 1, "messages": ["string"] },  // errors recorded during evaluate (null values created with an error reason; a note is not an error), first 64, consecutive repeats once
+  "reads": [ { "path": ["loans", [], "payment"], "text": "loans[].payment", "whole": true, "null": false, "missing": false } ],  // only with `"reads": true`: below
+  "readsComplete": true,                                  // only with `"reads": true`
   "elapsedMicros": 123
 }
 ```
@@ -97,6 +101,19 @@ Messages: every message of a response (`error.message`, `result.nullReason`, the
 `display` rules: numbers in their canonical text, which `feel`, `typed` and FEEL's `string()` also use: the exact value in plain digits, without an exponent and without trailing zeros after the decimal point, and `0` for every zero, which has no sign (`1.50` is `1.5`, `decimal(1, 2)` is `1`, `0 * 1e-6000` and `0 * -5` are `0`; DMN 1.6 §10.3.2.3.1: "There is no distinction between -0 and 0", "many different pairs have the same value"; Table 40 writes some results with their scale, `decimal(1, 2)` as `1.00` and `.10 * 30.00` as `3.0000`: the text shows the value only, and the values agree); strings JSON-quoted/escaped; `true`/`false`/`null`; temporal values, ranges and other non-JSON values as their FEEL text JSON-quoted (`"2026-10-16"`, `"P1DT2H"`, `"[1..10]"`), except a date and time with an IANA zone, which is ISO 8601 with its offset and the zone in brackets (`"2007-12-03T10:15:30+01:00[Europe/Paris]"`, DMN 1.6 Table 48; the offset is the zone's at that date and time; `feel` keeps the FEEL form `…@Europe/Paris`); when that offset has seconds, as local mean time before the standard zones does, it is written `±hh:mm:ss` (`"1900-01-01T12:00:00+00:09:21[Europe/Paris]"`), a deliberate departure from ISO 8601 and XML Schema Part 2 §3.2.7.3, which write an offset as `±hh:mm` only: the seconds keep the instant, as java.time's zoned text does, where whole minutes would name another one; functions as their quoted type (`"function<Any>->Any"`); lists/contexts as `[...]`/`{"key": value}` on one line when the line fits 80 columns, otherwise expanded with two-space indentation. `warnings` currently reports rounded/underflowed input numbers, missing unary-test input, boolean unary tests using `?`, and fractional seconds beyond nanoseconds that a time, date and time or days and time duration literal or text, or the seconds number of `time(h, m, s[, offset])`, lost when they were truncated (in the expression or a FEEL-format context; `fractional seconds of '10:00:00.1234567891' truncated to nanoseconds; dropped digits: '1'`, no warning when every dropped digit is 0), and the fraction of a month that a years and months duration times or divided by a number dropped when it was truncated toward zero (`fractional months of 'P10Y11M / 2.5' truncated to whole months; dropped fraction: '0.4'`, no warning for a whole number of months). The warnings of the context and the input come first (a FEEL-format context's among them), then those of the unary tests, then those of the evaluation, each in the order they occurred: a months warning of the expression can come before a seconds warning. A warning repeated in a row is kept once, and at most 64 of the evaluation. A warning is not an error: it does not count in `diagnostics` and strict mode does not stop at it.
 
 Diagnostics come from the evaluation that is made: `and` and `or` evaluate their right operand only when the left one does not decide the result (DMN 1.6 Table 51: `false and x` is false and `true or x` is true whatever `x` is), so the errors and warnings of a right operand that cannot change the result are not recorded, strict mode does not stop on them, and a recursion guarded by `and` or `or` returns its value. The left operand is always evaluated. A filter `l[e]` evaluates `e` once in the enclosing scope (DMN 1.6 Table 69, row 1: "e1 is a list and e2 is an integer"): a number selects the item; anything else selects nothing, so the errors and warnings of that evaluation are not recorded, and `e` is evaluated for each item with the item in scope (`sum(items[amount > 100].amount)` records no error and passes strict mode). An abort in that evaluation, such as the call-depth limit, still stops the evaluation.
+
+`reads` (with `"reads": true` in the request) is what the evaluation read of its context: the paths of `op: "paths"`, without the parts of the text that this evaluation did not evaluate.
+
+- A path is written as `paths` writes it (`path`, `text`, `whole`), once for the path and not for each item of a list, in the order of the texts. There are no `places`.
+- What was not evaluated reads nothing: the branch of an `if` that was not taken, the right operand of an `and` or an `or` that the left one decided, the body of a `for`, `some` or `every` whose domain had no items. Every other part is read as `paths` says a text reads it. So for the same expression and context the paths of `paths` cover `reads`.
+- **Exact or wider, never narrower**, by the rule of `paths`: an evaluation with a context cut down to `reads` gives what the evaluation with the whole context gives.
+- A function that the text defines reads what its invocations evaluated, all of them together: a branch that one invocation took is read for every invocation. A function of the context (a context in FEEL format) is read the same way where `paths` follows it: one that is written as an entry of the context or of a context literal that is an entry reads what its invocations evaluated of its body (with `{rate: 2, cap: 10, fee: function(x) if x > cap then cap else x * rate}`, `fee(3)` reads `cap`, `fee` and `rate`, and `fee(30)` reads `cap` and `fee`). A function that the context holds anywhere else (an item of a list, an entry that copies another function) is not followed: when the evaluation reads it, every name of the context is read whole, as for `paths`. A function that the evaluation read as a value (in its result, a list, an argument of a built-in function) reads whole the names of every part of its body, evaluated or not: its value holds them.
+- A name that nothing gives (no construct of the text binds it, the context has none, it is no built-in function) is a path, read whole, with `missing: true`.
+- `null: true`: a read found the entry there and null, or the name of the context null. `missing: true`: a read found no entry (its context has none of the name), or the value above it null or not there, or nothing gives the name. An item that a filter dropped is not read by what reads the filter's result: for `sum(loans[item.active].payment)` a null payment of a loan that is not active sets nothing.
+- The two are said of a path only where the context has such a value. One read can be of several paths (a value that is one of several, a function invoked with different arguments): then each of those paths that has such a value is marked. Not marked: a name in the predicate of a filter that no item has, an item of a list that is null, and what `get value` and the other built-in functions read. So `true` is certain, and `false` says only that no read that is noted found it: it does not say that the evaluation read no null there.
+- Whether a null that was read went on into the result is not said here: `nullFrom` of `explain` says it.
+- `readsComplete: false`: the analysis reached its limit (as `complete` of `paths`); the evaluation can then have read more than `reads` lists.
+- The evaluation is the one of a request without the field: its result, its diagnostics and its steps. With the field each evaluation is followed by one analysis of the text (that of `paths`). A failure has no `reads`.
 
 `typed` is dsntk's `ValueDto`; for values it has no DTO form (ranges, functions, built-in functions) all three fields are `null` (`{"simple": null, "components": null, "list": null}`).
 
@@ -421,9 +438,28 @@ for `net operating income / sum(loans[status = "active"].payment)` with an outli
 - Whether the items of a list have an entry is read from the items of the `context`, all of
   them: a name of a predicate is listed as an entry of the item when an item has it (the items
   of a list need not be alike). An `outline` says the type of every item.
-- A function that a `context` holds (a context in FEEL format) is not in the text: when the
-  expression reads it, every name of the scope is listed as read whole. A function that the
-  text defines is followed into its body; when it invokes itself, what it gives is read whole.
+- A function that the text defines is followed into its body; when it invokes itself, what
+  it gives is read whole.
+- A function of the `context` (a context in FEEL format) is followed into its body too, when
+  it is written as an entry of the context, or as an entry of a context literal that is an
+  entry (`{rate: 2, fee: function(x) x * rate, limits: {low: 1, check: function(x) x > low}}`):
+  the function is a path (`fee`, `limits.check`), not read whole when it is only invoked, and
+  what its body reads of those contexts are paths (`fee(3)` reads `fee` and `rate`;
+  `limits.check(3)` reads `limits.check` and `limits.low`). An argument is read as far as the
+  body reads its parameter. A function that is read as a value (returned, put in a list,
+  passed to a built-in function, or inside a value that is read whole) can be invoked with any
+  argument, and its value holds what it closed over (the `feel` text of a function shows it):
+  the names that its body reads, of every part of the body, are listed as read whole. So is a
+  function that the text defines when it is read as a value.
+- A function that the `context` holds anywhere else is not followed: an item of a list, an
+  entry that copies another function (`g: fee`), one that an expression gives
+  (`h: if a then fee else other`). The text of the context does not say where its value was
+  written, so when the expression reads such a function, or a value with one inside, every
+  name of the scope is listed as read whole. A built-in function reads no name.
+- An entry of a `context` in FEEL format that is no function was evaluated when the context
+  was read: it is a value, and what its expression read of the other entries is not listed
+  (with `{a: 1, b: a + 1}`, `b` reads `b`, not `a`). A host that cuts the text of such a
+  context down to the listed paths keeps the entries that the kept ones are computed from.
 - Without a `context` or an `outline`, the name of a built-in function is that function, not
   a name for the host to give.
 - Which values are lists is read from the `context` or the `outline`. Without one, an entry
@@ -621,13 +657,15 @@ export type Dialect = 'expression' | 'unaryTests' | 'simpleExpression' | 'simple
 /** Raw JSON text, spliced verbatim into the request JSON (keeps exact number digits). Only values made by rawJson() count (private Symbol.for brand). */
 export interface RawJson { readonly rawJson: string; }
 export interface RequestOptions { signal?: AbortSignal; }
-export interface EvaluateRequest { dialect?: Dialect; expression: string; context?: Record<string, unknown> | string | RawJson; contextFormat?: 'json' | 'feel'; input?: unknown | RawJson; tzOffsetMinutes?: number; now?: string; language?: 'feel' | 'b-feel'; errorMode?: 'lenient' | 'strict'; maxSteps?: number; }
+export interface EvaluateRequest { dialect?: Dialect; expression: string; context?: Record<string, unknown> | string | RawJson; contextFormat?: 'json' | 'feel'; input?: unknown | RawJson; tzOffsetMinutes?: number; now?: string; language?: 'feel' | 'b-feel'; errorMode?: 'lenient' | 'strict'; maxSteps?: number; reads?: boolean; }
 export interface FeelResult { display: string; feel: string; type: string; typed: unknown; isNull: boolean; nullReason?: string | null; }
 export type EvaluateResponse =
-  | { ok: true; result: FeelResult; warnings: { code: string; message: string }[]; diagnostics?: { count: number; messages: string[] }; elapsedMicros: number }
+  | { ok: true; result: FeelResult; warnings: { code: string; message: string }[]; diagnostics?: { count: number; messages: string[] }; reads?: EvaluatedRead[]; readsComplete?: boolean; elapsedMicros: number }
   | { ok: false; error: { kind: 'request'|'syntax'|'context'|'evaluation'|'internal'|'timeout'|'crash'|'cancelled'; message: string } };
+/** With `reads: true`: a path of the context that the evaluation read (§3 `reads`). */
+export interface EvaluatedRead { path: (string | [])[]; text: string; whole: boolean; null: boolean; missing: boolean; }
 export interface Evaluation { id?: string | number; dialect?: Dialect; expression: string; input?: unknown | RawJson; errorMode?: 'lenient' | 'strict'; maxSteps?: number; }
-export interface EvaluateAllRequest { context?: Record<string, unknown> | string | RawJson; contextFormat?: 'json' | 'feel'; tzOffsetMinutes?: number; now?: string; language?: 'feel' | 'b-feel'; evaluations: Evaluation[]; }
+export interface EvaluateAllRequest { context?: Record<string, unknown> | string | RawJson; contextFormat?: 'json' | 'feel'; tzOffsetMinutes?: number; now?: string; language?: 'feel' | 'b-feel'; reads?: boolean; evaluations: Evaluation[]; }
 export type EvaluateAllResponse =
   | { ok: true; results: (EvaluateResponse & { id?: string | number })[]; contextWarnings: { code: string; message: string }[]; elapsedMicros: number }
   | { ok: false; error: { kind: string; message: string } };
