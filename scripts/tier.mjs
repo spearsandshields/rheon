@@ -101,7 +101,7 @@ const SKIPS = '--skip compare_the_number_of_models --skip utils::tests::getting_
 /** The Rust copies of the TCK tests (rheon-model-evaluator). */
 const TCK_COPIES = 'tests::compatibility::';
 const PUBLISHED = ['rheon-feel-number', 'rheon-feel-temporal', 'rheon-feel', 'rheon-feel-regex', 'rheon-feel-parser', 'rheon-feel-evaluator', 'rheon-model', 'rheon-model-evaluator', 'rheon-feel-wasm'];
-const FULL_SIZE = '-p rheon-feel-number -p rheon-feel -p rheon-feel-parser -p rheon-feel-wasm';
+const FULL_SIZE = '-p rheon-feel-number -p rheon-feel -p rheon-feel-temporal -p rheon-feel-parser -p rheon-feel-evaluator -p rheon-feel-wasm';
 const BASELINE = '.tools/baseline/feel.wasm';
 const WASM = { wasm: true };
 /** The sets of the group tier that `--only` names. */
