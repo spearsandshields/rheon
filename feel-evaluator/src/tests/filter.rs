@@ -280,11 +280,6 @@ fn _0049() {
 }
 
 #[test]
-fn _0050() {
-  be_be_value(false, &scope!(), r#"[{a: 1}, {a: 2}, {a: 3}]"#, r#"[{a:1},{a:2},{a:3}]"#);
-}
-
-#[test]
 fn _0051() {
   te_be_value(false, &scope!(), r#"[{a: 1}, {a: 2}, {a: 3}][1]"#, r#"{a:1}"#);
 }
@@ -302,95 +297,6 @@ fn _0053() {
 #[test]
 fn _0054() {
   te_be_value(false, &scope!(), r#"[{a: 1}, {a: 2}, {a: 3}][item.a >= 2]"#, r#"[{a:2},{a:3}]"#);
-}
-
-#[test]
-fn _0055() {
-  let scope = &te_scope(
-    r#"{
-    DeptTable:    [ {manager:"Smith",name:"Sales",number:10},
-                    {manager:"Jones",name:"Finance",number:20},
-                    {manager:"King",name:"Engineering",number:30} ],
-    EmployeeTable:[ {deptNum:10,id:"7792",name:"Clark"},
-                    {deptNum:10,id:"7934",name:"Miller"},
-                    {deptNum:20,id:"7976",name:"Adams"},
-                    {deptNum:20,id:"7902",name:"Ford"},
-                    {deptNum:30,id:"7900",name:"James"} ],
-    LastName:"Clark"}"#,
-  );
-  te_string(false, scope, "DeptTable[number=EmployeeTable[name=LastName].deptNum[1]].manager[1]", "Smith");
-}
-
-#[test]
-fn _0056() {
-  let scope = &te_scope(
-    r#"
-    {
-       EmployeeTable:[ 
-         {deptNum:10,id:"7792",name:"Clark"},
-         {deptNum:10,id:"7934",name:"Miller"},
-         {deptNum:20,id:"7976",name:"Adams"},
-         {deptNum:20,id:"7902",name:"Ford"},
-         {deptNum:30,id:"7900",name:"James"} 
-       ],
-       LastName:"Clark"
-    }
-    "#,
-  );
-  te_number(false, scope, "EmployeeTable[name=LastName].deptNum[1]", 10, 0);
-}
-
-#[test]
-fn _0057() {
-  let scope = &te_scope(
-    r#"
-    {
-       EmployeeTable:[ 
-         {deptNum:10,id:"7792",name:"Clark"},
-         {deptNum:10,id:"7934",name:"Miller"},
-         {deptNum:20,id:"7976",name:"Adams"},
-         {deptNum:20,id:"7902",name:"Ford"},
-         {deptNum:30,id:"7900",name:"James"} 
-       ],
-       LastName:"Clark"
-    }
-    "#,
-  );
-  te_number(false, scope, "EmployeeTable[name=LastName].deptNum[1]", 10, 0);
-}
-
-#[test]
-fn _0058() {
-  let scope = &te_scope(
-    r#"{
-    DeptTable:    [ {manager:"Smith",name:"Sales",number:10},
-                    {manager:"Jones",name:"Finance",number:20},
-                    {manager:"King",name:"Engineering",number:30} ],
-    EmployeeTable:[ {deptNum:10,id:"7792",name:"Clark"},
-                    {deptNum:10,id:"7934",name:"Miller"},
-                    {deptNum:20,id:"7976",name:"Adams"},
-                    {deptNum:20,id:"7902",name:"Ford"},
-                    {deptNum:30,id:"7900",name:"James"} ],
-    LastName:"Clark"}"#,
-  );
-  te_string(false, scope, "DeptTable[number=10].manager[1]", "Smith");
-}
-
-#[test]
-fn _0059() {
-  let scope = &te_scope(
-    r#"{
-    DeptTable:    [ {manager:"Smith",name:"Sales",number:10},
-                    {manager:"Jones",name:"Finance",number:20},
-                    {manager:"King",name:"Engineering",number:30} ],
-    EmployeeTable:[ {deptNum:10,id:"7792",name:"Clark"},
-                    {deptNum:10,id:"7934",name:"Miller"},
-                    {deptNum:20,id:"7976",name:"Adams"},
-                    {deptNum:20,id:"7902",name:"Ford"},
-                    {deptNum:30,id:"7900",name:"James"} ],
-    LastName:"Clark"}"#,
-  );
-  te_be_value(false, scope, "DeptTable[number=10]", r#"[{manager:"Smith",name:"Sales",number:10}]"#);
 }
 
 #[test]

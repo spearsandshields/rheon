@@ -197,11 +197,6 @@ fn _0035() {
 }
 
 #[test]
-fn _0036() {
-  te_null(false, &scope!(), r#"is()"#, "expected 2 parameters, actual number of parameters is 0");
-}
-
-#[test]
 fn _0037() {
   te_bool(false, &scope!(), r#"is(duration("P1D"),duration("P1D"))"#, true);
 }

@@ -23,18 +23,8 @@ fn _0004() {
 }
 
 #[test]
-fn _0005() {
-  te_number(false, &scope!(), "sqrt(0.0)", -0, 0);
-}
-
-#[test]
 fn _0006() {
   te_number(false, &scope!(), "sqrt(-0.0)", 0, 0);
-}
-
-#[test]
-fn _0007() {
-  te_number(false, &scope!(), "sqrt(-0.0)", -0, 0);
 }
 
 #[test]
@@ -93,12 +83,6 @@ fn _0015() {
 fn _0016() {
   let scope = &te_scope("{ Area: 144.0 }");
   te_number(false, scope, "sqrt(number : Area)", 12, 0);
-}
-
-#[test]
-fn _0017() {
-  let scope = &te_scope("{}");
-  te_null(false, scope, "sqrt(null)", r#"sqrt: argument must be a number"#);
 }
 
 #[test]

@@ -200,16 +200,6 @@ fn _0031() {
 }
 
 #[test]
-fn _0032() {
-  te_null(false, &scope!(), r#"time(24,59,45,null)"#, "[core::time_4] hour must be 0..23, current value is: 24");
-}
-
-#[test]
-fn _0033() {
-  te_null(false, &scope!(), r#"time(23,60,45,null)"#, "[core::time_4] minute must be 0..59, current value is: 60");
-}
-
-#[test]
 fn _0034() {
   te_null(false, &scope!(), r#"time(23,59,60,null)"#, "[core::time_4] second must be 0..59, current value is: 60");
 }

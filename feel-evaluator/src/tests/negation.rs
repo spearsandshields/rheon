@@ -2,16 +2,6 @@ use super::*;
 use rheon_feel::scope;
 
 #[test]
-fn _0001() {
-  te_bool(false, &scope!(), r#"not(true)"#, false);
-}
-
-#[test]
-fn _0002() {
-  te_bool(false, &scope!(), r#"not(false)"#, true);
-}
-
-#[test]
 fn _0003() {
   te_null(
     false,

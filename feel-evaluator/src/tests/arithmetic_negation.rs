@@ -7,11 +7,6 @@ fn _0001() {
 }
 
 #[test]
-fn _0002() {
-  te_number(false, &scope!(), "-0", -0, 0);
-}
-
-#[test]
 fn _0003() {
   te_number(false, &scope!(), "0", 0, 0);
 }

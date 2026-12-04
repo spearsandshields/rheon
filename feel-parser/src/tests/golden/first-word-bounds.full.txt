@@ -1,2 +1,0 @@
-# first-word-bounds: 300 cases at full size, one digest of all
-713f20086bc6982b

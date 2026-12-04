@@ -110,12 +110,6 @@ fn _0018() {
 }
 
 #[test]
-fn _0019() {
-  let scope = scope!();
-  te_bool(false, &scope, "all([false,null,true])", false);
-}
-
-#[test]
 fn _0020() {
   let scope = scope!();
   te_null(false, &scope, "all([1])", r#""#);

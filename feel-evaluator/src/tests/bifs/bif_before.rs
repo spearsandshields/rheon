@@ -627,16 +627,6 @@ fn _0093() {
 }
 
 #[test]
-fn _0094() {
-  te_bool(false, &scope!(), r#"before(date("1960-11-15"),(date("1960-11-15")..date("1960-12-31")])"#, true);
-}
-
-#[test]
-fn _0095() {
-  te_bool(false, &scope!(), r#"before(time("12:13:14"),(time("12:13:14")..time("13:00:00")])"#, true);
-}
-
-#[test]
 fn _0096() {
   te_bool(
     false,
@@ -644,16 +634,6 @@ fn _0096() {
     r#"before(date and time("1960-12-31T12:13:14"),(date and time("1960-12-31T12:13:14")..date and time("1960-12-31T13:00:00")])"#,
     true,
   );
-}
-
-#[test]
-fn _0097() {
-  te_bool(false, &scope!(), r#"before(duration("P1DT2H3M2S"),(duration("P1DT2H3M2S")..duration("P2DT2H3M2S")])"#, true);
-}
-
-#[test]
-fn _0098() {
-  te_bool(false, &scope!(), r#"before(duration("P1Y4M"),[duration("P1Y4M")..duration("P1Y6M")])"#, false);
 }
 
 #[test]

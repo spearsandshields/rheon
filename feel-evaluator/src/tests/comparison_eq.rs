@@ -77,11 +77,6 @@ fn _0015() {
 }
 
 #[test]
-fn _0016() {
-  te_bool(false, &scope!(), "true=true", true);
-}
-
-#[test]
 fn _0017() {
   te_bool(false, &scope!(), "true=null", false);
 }
@@ -283,16 +278,6 @@ fn _0054() {
 
 #[test]
 fn _0055() {
-  te_bool(false, &scope!(), r#" >= 10 = [10..null] "#, false);
-}
-
-#[test]
-fn _0056() {
-  te_bool(false, &scope!(), r#" >= 10 = [10..null) "#, false);
-}
-
-#[test]
-fn _0057() {
   te_bool(false, &scope!(), r#" >= 10 = [10..null] "#, false);
 }
 

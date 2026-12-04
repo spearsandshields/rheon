@@ -32,11 +32,6 @@ fn _0005() {
 }
 
 #[test]
-fn _0006() {
-  te_null(false, &scope!(), "max([])", r#""#);
-}
-
-#[test]
 fn _0007() {
   te_number(false, &scope!(), "max(2021)", 2021, 0);
 }

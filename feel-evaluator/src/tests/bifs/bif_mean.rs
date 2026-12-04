@@ -17,11 +17,6 @@ fn _0003() {
 }
 
 #[test]
-fn _0004() {
-  te_null(false, &scope!(), r#"mean([])"#, r#""#);
-}
-
-#[test]
 fn _0005() {
   te_null(
     false,

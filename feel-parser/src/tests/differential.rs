@@ -4,7 +4,7 @@
 //! recorded tokens (Debug text of the value, start offset of the token in the input) and give
 //! the recorded AST (tree and Debug text) or the recorded error. A change of an outcome is a
 //! change of an answer: the recorded outcomes are rewritten in the commit that makes it
-//! (`RHEON_GOLDEN=update`, at the default and at the full size), and the commit says why.
+//! (`RHEON_GOLDEN=update`, at the default and then at the full size), and the commit says why.
 //!
 //! Generators (default size, and full size with `RHEON_FULL_TESTS` set, see [super::full_size]):
 //! - short strings: every string of up to 2 characters (4) over [ALPHABET] (and over
@@ -107,17 +107,20 @@ struct Stats {
 /// every case of the group, in the order in which the test makes them, a digest of what the
 /// parser did with it (the start rule, the input, the tokens it read and the tree or the
 /// error). The digests are kept in `src/tests/golden/<group>.txt`, one per line, for the
-/// default size of the tests; for the full size (`RHEON_FULL_TESTS`) one digest of all cases is
-/// kept in `<group>.full.txt`.
+/// default size of the tests. A group whose full size (`RHEON_FULL_TESTS`) makes other cases
+/// keeps one digest of all of them in `<group>.full.txt`; a group whose full size makes the same
+/// cases has no such file, and its cases are compared with `<group>.txt` at both sizes.
 ///
 /// A case whose outcome is not the recorded one fails the test, which names the first of them
 /// with their new outcome. After a change that is meant, `RHEON_GOLDEN=update` writes the files
-/// again. `RHEON_GOLDEN_DUMP=<directory>` writes every case with its whole outcome to
-/// `<directory>/<group>.txt`, to compare two commits case by case.
+/// again (at the full size after the default size: a full size that makes the cases of
+/// `<group>.txt` removes `<group>.full.txt`). `RHEON_GOLDEN_DUMP=<directory>` writes every case
+/// with its whole outcome to `<directory>/<group>.txt`, to compare two commits case by case.
 #[derive(Default)]
 pub(super) struct Golden {
   group: &'static str,
-  /// The recorded digests (none when the files are written again or at full size).
+  /// The recorded digests of the cases (none when the files are written again, or at full size
+  /// when the group has a `<group>.full.txt`).
   expected: Vec<u64>,
   recorded: Vec<u64>,
   /// The number of cases with another outcome than the recorded one, and the first of them.
@@ -149,17 +152,24 @@ impl Golden {
     std::env::var("RHEON_GOLDEN").is_ok_and(|value| value == "update")
   }
 
-  pub(super) fn new(group: &'static str) -> Self {
-    let expected = if Self::updating() || full_size() {
-      vec![]
-    } else {
-      let path = Self::file(group, false);
-      let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}; write it with RHEON_GOLDEN=update", path.display()));
+  /// The digests of the cases in `<group>.txt`.
+  fn read_digests(group: &str) -> std::io::Result<Vec<u64>> {
+    let path = Self::file(group, false);
+    let text = std::fs::read_to_string(&path)?;
+    Ok(
       text
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| u64::from_str_radix(line, 16).unwrap_or_else(|e| panic!("{}: {line}: {e}", path.display())))
-        .collect()
+        .collect(),
+    )
+  }
+
+  pub(super) fn new(group: &'static str) -> Self {
+    let expected = if Self::updating() || (full_size() && Self::file(group, true).exists()) {
+      vec![]
+    } else {
+      Self::read_digests(group).unwrap_or_else(|e| panic!("{}: {e}; write it with RHEON_GOLDEN=update", Self::file(group, false).display()))
     };
     Self {
       group,
@@ -202,6 +212,13 @@ impl Golden {
     let all = digest(&self.recorded.iter().map(|digest| format!("{digest:016x}")).collect::<String>());
     let path = Self::file(self.group, full);
     if Self::updating() {
+      if full && Self::read_digests(self.group).is_ok_and(|digests| digests == self.recorded) {
+        // the full size makes the cases of the default size: `<group>.txt` records both
+        if path.exists() {
+          std::fs::remove_file(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        }
+        return;
+      }
       let text = if full {
         format!("# {}: {} cases at full size, one digest of all\n{all:016x}\n", self.group, self.recorded.len())
       } else {
@@ -211,18 +228,16 @@ impl Golden {
       std::fs::write(&path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
       return;
     }
-    if full {
-      // the full size is recorded when it was written once
-      if let Ok(text) = std::fs::read_to_string(&path) {
-        let expected = text.lines().find(|line| !line.starts_with('#')).unwrap_or_default();
-        assert_eq!(
-          expected,
-          format!("{all:016x}"),
-          "{}: the outcomes of the {} cases at full size are not the recorded ones",
-          self.group,
-          self.recorded.len()
-        );
-      }
+    // a group without `<group>.full.txt` is compared case by case with `<group>.txt` at full size too
+    if full && let Ok(text) = std::fs::read_to_string(&path) {
+      let expected = text.lines().find(|line| !line.starts_with('#')).unwrap_or_default();
+      assert_eq!(
+        expected,
+        format!("{all:016x}"),
+        "{}: the outcomes of the {} cases at full size are not the recorded ones",
+        self.group,
+        self.recorded.len()
+      );
       return;
     }
     assert!(

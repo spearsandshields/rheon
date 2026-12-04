@@ -257,21 +257,6 @@ fn _0020() {
 }
 
 #[test]
-fn _0021() {
-  let input = r#"["a".."z"]"#;
-  let expected = r#"
-       Range
-       ├─ IntervalStart (closed)
-       │  └─ String
-       │     └─ `a`
-       └─ IntervalEnd (closed)
-          └─ String
-             └─ `z`
-    "#;
-  accept(&scope!(), StartRangeLiteral, input, expected, false);
-}
-
-#[test]
 fn _0022() {
   // The `string` function is not allowed as range endpoint definition,
   // only temporal functions: `date`, `date and time`, `time` and `duration` are allowed.

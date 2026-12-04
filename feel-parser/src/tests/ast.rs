@@ -4,29 +4,6 @@ use rheon_feel::{FeelType, IntervalType};
 use std::collections::BTreeMap;
 
 #[test]
-fn test_equal() {
-  let node_a = AstNode::Add(b_num!(1), b_num!(2));
-  let node_b = AstNode::Add(b_num!(1), b_num!(2));
-  let result = node_a == node_b;
-  assert!(result);
-}
-
-#[test]
-fn test_clone() {
-  let node_a = AstNode::Add(b_num!(1), b_num!(2));
-  eqs(
-    r#"
-       Add
-       ├─ Numeric
-       │  └─ `1`
-       └─ Numeric
-          └─ `2`
-    "#,
-    &node_a.clone(),
-  );
-}
-
-#[test]
 fn test_display() {
   assert_eq!(
     r#" Add

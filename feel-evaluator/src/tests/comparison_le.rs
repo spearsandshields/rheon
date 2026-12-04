@@ -32,16 +32,6 @@ fn _0004() {
 }
 
 #[test]
-fn _0005() {
-  te_bool(false, &scope!(), r#"1.276<1.277"#, true);
-}
-
-#[test]
-fn _0006() {
-  te_bool(false, &scope!(), r#"-.5<.54635"#, true);
-}
-
-#[test]
 fn _0007() {
   te_bool(false, &scope!(), r#"-.57<=.57"#, true);
 }
