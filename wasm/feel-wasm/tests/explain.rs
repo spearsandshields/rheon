@@ -95,6 +95,7 @@ fn settled(mut response: Json) -> Json {
 }
 
 #[test]
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
 fn an_explained_evaluation_is_the_evaluation() {
   big_stack::with_big_stack(|| {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -114,10 +115,7 @@ fn an_explained_evaluation_is_the_evaluation() {
     }
     let (mut explained, mut failed, mut records, mut expanded, mut iterations, mut calls, mut origins) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let mut followed = 0usize;
-    // every request at full size (`RHEON_FULL_TESTS`, the release tier); by default every
-    // fourth, of every request set
-    let step = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 1 } else { 4 };
-    for (number, request) in requests.values().enumerate().step_by(step) {
+    for (number, request) in requests.values().enumerate() {
       if std::env::var_os("RHEON_EACH").is_some() {
         eprintln!("{number} {}", request.to_string().chars().take(300).collect::<String>());
       }
@@ -297,7 +295,7 @@ fn an_explained_evaluation_is_the_evaluation() {
       requests.len()
     );
     assert!(
-      explained > 5_000 / step && records > 20_000 / step && iterations > 500 / step && calls > 500 / step && origins > 1_000 / step && followed > 1_000 / step,
+      explained > 5_000 && records > 20_000 && iterations > 500 && calls > 500 && origins > 1_000 && followed > 1_000,
       "{explained} explained, {records} records, {iterations} in iterations, {calls} in bodies"
     );
   });

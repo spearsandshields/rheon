@@ -462,9 +462,10 @@ fn context() -> Json {
 /// The same over random expressions of every construct that passes a value on, in a context
 /// of every shape.
 #[test]
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
 fn a_random_evaluation_reads_no_more_than_its_paths() {
   big_stack::with_big_stack(|| {
-    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 200_000 } else { 1_000 };
+    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 200_000 } else { 5_000 };
     let context = context();
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
     let mut tally = Tally::default();
@@ -616,9 +617,10 @@ fn the_cases_of_the_review_read_no_more_than_their_paths() {
 /// is among the paths. Every third round has functions where the text does not write them as
 /// entries (in a list, and an entry that copies one).
 #[test]
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
 fn a_function_of_the_context_reads_no_more_than_its_paths() {
   big_stack::with_big_stack(|| {
-    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 100_000 } else { 750 };
+    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 100_000 } else { 3_000 };
     let (context, holed) = (context(), holed());
     let mut rng = Rng(0xD1B5_4A32_D192_ED03);
     let mut tally = Tally::default();

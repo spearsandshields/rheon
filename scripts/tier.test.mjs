@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runSteps, sweepBuildDirectories } from './tier.mjs';
+import { runSteps, sweepBuildDirectories, HEAVY, heavyFor } from './tier.mjs';
 
 let dir;
 let count = 0;
@@ -172,4 +172,13 @@ test('a build directory that holds more files of old builds than the limit is re
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
+});
+
+test('a heavy check is chosen by the files it guards, and by no other file', () => {
+  const programs = (files) => heavyFor(files).map((check) => check.program);
+  assert.deepEqual(programs(['feel-evaluator/src/analysis/reads.rs']), ['paths']);
+  assert.deepEqual(programs(['tools/identity/requests/each.json']), ['explain']);
+  assert.deepEqual(programs(['feel-evaluator/src/flat/vm.rs']), ['paths', 'explain']);
+  assert.deepEqual(programs(['feel-evaluator/src/bifs/core.rs', 'docs/CONTRACT.md']), []);
+  for (const check of HEAVY) assert.ok(check.tests.length > 0 && check.guards.includes(`wasm/feel-wasm/tests/${check.program}.rs`));
 });
