@@ -27,11 +27,7 @@ pub(crate) type Targets<'t> = crate::Tracing<'t>;
 
 /// The program of the resolved expression `resolved` in `dialect`: the code of the root
 /// expression, then that of the body of each function definition in it.
-///
-/// With `seeing`, a noting instruction follows each part that an evaluation can leave out
-/// ([super::seen]): it notes the number of its node with the mark given (none for an
-/// expression, [super::seen::CONTEXT] for the text of a context).
-pub(crate) fn lower<'a>(resolved: Resolved<'a>, dialect: Dialect, targets: Option<&Targets<'_>>, seeing: Option<u32>) -> Result<Arc<Program>, Malformed<'a>> {
+pub(crate) fn lower<'a>(resolved: Resolved<'a>, dialect: Dialect, targets: Option<&Targets<'_>>) -> Result<Arc<Program>, Malformed<'a>> {
   // the binders first, then the temporaries
   let binders = resolved.root.binders;
   let mut lower = Lower {
@@ -46,7 +42,6 @@ pub(crate) fn lower<'a>(resolved: Resolved<'a>, dialect: Dialect, targets: Optio
     cells: vec![],
     cell_names: vec![],
     targets,
-    seeing,
   };
   let result = lower.value(resolved.root(), None)?;
   lower.builder.emit(Op::Return { src: result });
@@ -122,9 +117,6 @@ struct Lower<'r, 'a> {
   /// The nodes whose values a request asks for, each with its number: a recording instruction
   /// follows the value of such a node. None for a program that records nothing.
   targets: Option<&'r Targets<'r>>,
-  /// With a mark: a noting instruction follows each part that an evaluation can leave out, and
-  /// notes the number of its node with the mark.
-  seeing: Option<u32>,
 }
 
 /// A proto of the program: the function of the resolution, and once its body is lowered, where
@@ -162,14 +154,6 @@ impl<'a> Lower<'_, 'a> {
     Ok(opnd)
   }
 
-  /// In a program that notes what ran: the node `node`, a part that an evaluation can leave
-  /// out, has its value here.
-  fn ran(&mut self, node: u32) {
-    if let Some(mark) = self.seeing {
-      self.builder.emit(Op::Ran { node: node | mark });
-    }
-  }
-
   /// The operand of the value of `node`: a constant, or a temporary that the instructions emitted
   /// here compute (`dst` when given).
   fn lowered(&mut self, node: u32, dst: Option<Slot>) -> Result<Opnd, Malformed<'a>> {
@@ -193,17 +177,6 @@ impl<'a> Lower<'_, 'a> {
       AstNode::Path(_, entry) | AstNode::Descendant(_, entry) => match self.resolved.nodes[node as usize].info {
         Info::Entry { name } => {
           let a = self.value(self.resolved.kids(node)[0], None)?;
-          if let Some(mark) = self.seeing
-            && matches!(ast, AstNode::Path(..))
-          {
-            let node = node | mark;
-            // the value is read there, not taken
-            let a = match a.decode() {
-              super::program::Operand::Take(slot) => Opnd::slot(slot),
-              _ => a,
-            };
-            self.builder.emit(Op::SawEntry { a, name, node });
-          }
           self.builder.emit(match ast {
             AstNode::Path(..) => Op::Path { dst, a, name },
             _ => Op::Descendant { dst, a, name },
@@ -267,7 +240,6 @@ impl<'a> Lower<'_, 'a> {
         });
         self.next = mark;
         let b = self.value(rhs, None)?;
-        self.ran(rhs);
         self.builder.emit(match ast {
           AstNode::And(..) => Op::AndRight { dst, b },
           _ => Op::OrRight { dst, b },
@@ -283,12 +255,10 @@ impl<'a> Lower<'_, 'a> {
         let test = self.builder.emit(Op::JumpUnlessTrue { c, to: 0 });
         self.next = mark;
         self.into(then, dst)?;
-        self.ran(then);
         self.next = mark;
         let skip = self.builder.emit(Op::Jump { to: 0 });
         self.builder.patch(test);
         self.into(otherwise, dst)?;
-        self.ran(otherwise);
         self.builder.patch(skip);
       }
       AstNode::List(_) | AstNode::ExpressionList(_) | AstNode::NegatedList(_) | AstNode::ParameterTypes(_) => {
@@ -771,7 +741,6 @@ impl<'a> Lower<'_, 'a> {
       self.builder.emit(Op::TraceStep { repeat, record, filter: false });
     }
     let src = self.value(body, None)?;
-    self.ran(body);
     self.builder.emit(Op::Visit { record, src });
     self.next = mark;
     let exit = self.builder.emit(Op::LoopClose { record, dst });
@@ -897,9 +866,6 @@ impl<'a> Lower<'_, 'a> {
         self.builder.emit(Op::ItemSelf { dst, record, found: 0 })
       } else {
         let probe = self.builder.probe(ProbeInfo { record, name: read.name });
-        if let Some(mark) = self.seeing {
-          self.builder.emit(Op::SawProbe { probe, node: node | mark });
-        }
         self.builder.emit(Op::ProbeItem { dst, probe, found: 0 })
       });
     }
@@ -934,9 +900,6 @@ impl<'a> Lower<'_, 'a> {
           first: read.name,
           region,
         });
-        if let Some(mark) = self.seeing {
-          self.builder.emit(Op::SawSearch { search, node: node | mark });
-        }
         self.builder.emit(Op::Search { dst, search });
       }
       _ => return Err(Malformed { at: rnode.ast }),

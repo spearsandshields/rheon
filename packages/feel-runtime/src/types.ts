@@ -42,11 +42,6 @@ export interface EvaluateRequest {
    * error. No budget by default.
    */
   maxSteps?: number;
-  /**
-   * With `true` the answer says the paths of the context that the evaluation read (`reads`,
-   * `readsComplete`): CONTRACT §3, `reads`. Nothing is noted without it.
-   */
-  reads?: boolean;
 }
 
 /** One entry of `evaluateAll`: the fields of an evaluation that are its own. */
@@ -71,8 +66,6 @@ export interface EvaluateAllRequest {
   /** The instant `now()` and `today()` read instead of the clock: an ISO 8601 instant with its offset or `Z`. */
   now?: string;
   language?: Language;
-  /** For all evaluations: each answer says the paths of the context that its evaluation read. */
-  reads?: boolean;
   evaluations: Evaluation[];
 }
 
@@ -103,8 +96,6 @@ export interface EvaluateEachRequest {
   errorMode?: ErrorMode;
   /** A budget of steps for each entry. */
   maxSteps?: number;
-  /** For all entries: each answer says the paths of its context that its evaluation read. */
-  reads?: boolean;
   entries: EachEntry[];
 }
 
@@ -164,35 +155,8 @@ export interface FeelError {
 }
 
 export type EvaluateResponse =
-  | {
-      ok: true;
-      result: FeelResult;
-      warnings: Warning[];
-      diagnostics?: Diagnostics;
-      /** With `reads: true`: the paths of the context that the evaluation read, in the order of their texts. */
-      reads?: EvaluatedRead[];
-      /** With `reads: true`: false when the analysis reached its limit, and the evaluation can have read more than `reads` lists. */
-      readsComplete?: boolean;
-      elapsedMicros: number;
-    }
+  | { ok: true; result: FeelResult; warnings: Warning[]; diagnostics?: Diagnostics; elapsedMicros: number }
   | { ok: false; error: FeelError };
-
-/**
- * A part of the context that an evaluation read (`reads: true`): a path in the notation of
- * `paths`, once for the path and not for each item of a list. Exact or wider, never narrower.
- */
-export interface EvaluatedRead {
-  /** From a name of the context down: the name of an entry, or `[]` for the items of a list. */
-  path: (string | [])[];
-  /** The path for people: `loans[].payment`. */
-  text: string;
-  /** Whether the value at the path was read as a value (all of it), or only what the paths below it read. */
-  whole: boolean;
-  /** A read found the entry there, and null (or the name of the context null). */
-  null: boolean;
-  /** A read found no entry at the path, or nothing gives the name. */
-  missing: boolean;
-}
 
 /**
  * A step of the way to where a node is evaluated (`explain`): into an iteration of the loop or

@@ -12,7 +12,6 @@ mod depends;
 mod lower;
 mod program;
 mod resolve;
-pub(crate) mod seen;
 #[cfg(test)]
 mod tests;
 pub(crate) mod trace;
@@ -65,24 +64,8 @@ pub(crate) fn kind_of(node: &AstNode) -> String {
 /// The evaluator of `node` in `dialect`, or the node that makes the tree malformed.
 pub(crate) fn lower(node: &AstNode, dialect: Dialect) -> Result<Evaluator, Malformed<'_>> {
   let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, None, None)?;
+  let program = lower::lower(resolved, dialect, None)?;
   Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
-}
-
-/// [lower] with a noting instruction after each part that an evaluation can leave out (a branch
-/// of an `if`, the right operand of `and` and `or`, the body of a loop): an evaluation inside
-/// [seen::seeing] notes which of them it evaluated. With `context`, the text is that of the
-/// context of other evaluations, and what the functions written in it note there is told apart
-/// from the notes of the expressions that invoke them.
-pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect, context: bool) -> Result<Evaluator, Malformed<'_>> {
-  let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, None, Some(if context { seen::CONTEXT } else { 0 }))?;
-  Ok(Box::new(move |scope: &FeelScope| {
-    if !context {
-      seen::noting();
-    }
-    program.run(scope)
-  }))
 }
 
 /// [lower] with a recording instruction after the value of each node that `targets` gives a
@@ -90,6 +73,6 @@ pub(crate) fn lower_seeing(node: &AstNode, dialect: Dialect, context: bool) -> R
 /// [trace::recording] keeps those values.
 pub(crate) fn lower_traced<'a>(node: &'a AstNode, dialect: Dialect, targets: &crate::Tracing<'_>) -> Result<Evaluator, Malformed<'a>> {
   let resolved = resolve::resolve(node);
-  let program = lower::lower(resolved, dialect, Some(targets), None)?;
+  let program = lower::lower(resolved, dialect, Some(targets))?;
   Ok(Box::new(move |scope: &FeelScope| program.run(scope)))
 }
