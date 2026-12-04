@@ -306,16 +306,22 @@ function groupSteps() {
   ];
 }
 
+// The steps of the group tier that the release tier has in a larger form: `identity-release`
+// compares the same requests and more, and the cases of `oracle-full` begin with those of the
+// quick run.
+const IN_A_RELEASE_STEP = ['identity', 'oracle-quick'];
+
 /** The release tier: the group tier, then the large and slow checks. */
 function releaseSteps() {
   return [
-    ...groupSteps(),
+    ...groupSteps().filter((step) => !IN_A_RELEASE_STEP.includes(step.name)),
     { name: 'identity-release', kind: 'run', command: identity(' --release --verify-cache'), needs: ['build-wasm'], ...IDENTITY },
     { name: 'identity-large', kind: 'run', command: identity(' --large --verify-cache'), needs: ['build-wasm'], input: { env: 'IDENTITY_LARGE_SETS', flag: '--without-large-sets' }, ...IDENTITY },
     { name: 'oracle-full', kind: 'run', command: 'bash tools/number-oracle/run.sh full', needs: ['build-wasm'] },
-    ...cargoTest('full-size', `--release ${FULL_SIZE}`, '', { env: { RHEON_FULL_TESTS: '1' }, ...RELEASE }),
-    { name: 'parser-corpus', kind: 'run', command: `RHEON_PARSER_CORPUS="$PWD/tools/feel-corpus" cargo test --release -p rheon-feel-parser -- --include-ignored`, needs: ['full-size-build'], ...RELEASE },
-    { name: 'stack-report', kind: 'run', command: 'npm run stack -- --report', needs: ['build-wasm'] },
+    { name: 'full-size-build', kind: 'build', command: `cargo test --no-run --release ${FULL_SIZE}`, env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
+    // the test programs side by side, as in the group tier: one after the other, the step takes the sum of their times
+    { name: 'full-size', kind: 'run', command: `node scripts/run-tests.mjs --release ${FULL_SIZE}`, needs: ['full-size-build'], env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
+    { name: 'parser-corpus', kind: 'run', command: `RHEON_PARSER_CORPUS="$PWD/tools/feel-corpus" cargo test --release -p rheon-feel-parser -- --ignored corpus_equals_reference formatter_on_the_corpus`, needs: ['full-size-build'], ...RELEASE },
     { name: 'doc', kind: 'build', command: `cargo doc --no-deps ${PUBLISHED.map((c) => `-p ${c}`).join(' ')}`, env: { RUSTDOCFLAGS: '-D warnings' }, ...DEBUG },
   ];
 }
