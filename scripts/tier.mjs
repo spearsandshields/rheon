@@ -340,8 +340,10 @@ const IN_A_RELEASE_STEP = ['identity', 'oracle-quick'];
 /** The release tier: the group tier, then the large and slow checks. */
 function releaseSteps() {
   return [
-    ...groupSteps().filter((step) => !IN_A_RELEASE_STEP.includes(step.name)),
+    ...groupSteps().filter((step) => !IN_A_RELEASE_STEP.includes(step.name) && step !== toolTests.identity),
     { name: 'identity-release', kind: 'run', command: identity(' --release --verify-cache'), needs: ['build-wasm'], ...IDENTITY },
+    // after the first identity run, which fetches the reference module that these tests read
+    { ...toolTests.identity, needs: ['identity-release'] },
     { name: 'identity-large', kind: 'run', command: identity(' --large --verify-cache'), needs: ['build-wasm'], input: { env: 'IDENTITY_LARGE_SETS', flag: '--without-large-sets' }, ...IDENTITY },
     { name: 'oracle-full', kind: 'run', command: 'bash tools/number-oracle/run.sh full', needs: ['build-wasm'] },
     { name: 'full-size-build', kind: 'build', command: `cargo test --no-run --release ${FULL_SIZE}`, env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
