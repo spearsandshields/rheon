@@ -97,7 +97,7 @@ fn scope(req: Map<String, Json>, unread: Unread, dialect: Dialect) -> Result<(Fe
 /// [scope] with how the context was written, for what an expression reads of it.
 fn scope_written(mut req: Map<String, Json>, mut unread: Unread, dialect: Dialect) -> Result<(FeelScope, Option<Json>, Written), Failure> {
   let Some(outline) = req.remove("outline") else {
-    let (scope, written) = prepare_scope_written(req, unread, dialect, &mut vec![], false)?;
+    let (scope, written) = prepare_scope_written(req, unread, dialect, &mut vec![])?;
     return Ok((scope, None, written));
   };
   if req.contains_key("context") || unread.context.is_some() {

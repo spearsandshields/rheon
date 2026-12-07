@@ -135,9 +135,9 @@ function unwritten(req: object, written: readonly string[]): Record<string, null
   return rest;
 }
 
-const EVALUATE_WRITTEN = ['op', 'dialect', 'expression', 'context', 'contextFormat', 'input', 'tzOffsetMinutes', 'now', 'language', 'errorMode', 'maxSteps', 'reads'] as const;
-const EVALUATE_ALL_WRITTEN = ['op', 'context', 'contextFormat', 'tzOffsetMinutes', 'now', 'language', 'reads', 'evaluations'] as const;
-const EVALUATE_EACH_WRITTEN = ['op', 'dialect', 'expression', 'contextFormat', 'tzOffsetMinutes', 'now', 'language', 'errorMode', 'maxSteps', 'reads', 'entries'] as const;
+const EVALUATE_WRITTEN = ['op', 'dialect', 'expression', 'context', 'contextFormat', 'input', 'tzOffsetMinutes', 'now', 'language', 'errorMode', 'maxSteps'] as const;
+const EVALUATE_ALL_WRITTEN = ['op', 'context', 'contextFormat', 'tzOffsetMinutes', 'now', 'language', 'evaluations'] as const;
+const EVALUATE_EACH_WRITTEN = ['op', 'dialect', 'expression', 'contextFormat', 'tzOffsetMinutes', 'now', 'language', 'errorMode', 'maxSteps', 'entries'] as const;
 const ENTRY_WRITTEN = ['id', 'context', 'input'] as const;
 const EVALUATION_WRITTEN = ['id', 'dialect', 'expression', 'input', 'errorMode', 'maxSteps'] as const;
 
@@ -166,7 +166,6 @@ export function buildEvaluateJson(req: EvaluateRequest, defaultTz: number | unde
     language: req.language,
     errorMode: req.errorMode,
     maxSteps: req.maxSteps,
-    reads: req.reads,
     ...unwritten(req, EVALUATE_WRITTEN),
   });
 }
@@ -216,7 +215,6 @@ export function buildEvaluateAllJson(req: EvaluateAllRequest, defaultTz: number 
     tzOffsetMinutes: req.tzOffsetMinutes ?? defaultTz,
     now: req.now,
     language: req.language,
-    reads: req.reads,
     ...unwritten(req, EVALUATE_ALL_WRITTEN),
   };
   const evaluations: unknown = req.evaluations;
@@ -276,7 +274,6 @@ export function buildEvaluateEachJson(req: EvaluateEachRequest, defaultTz: numbe
     language: req.language,
     errorMode: req.errorMode,
     maxSteps: req.maxSteps,
-    reads: req.reads,
     ...unwritten(req, EVALUATE_EACH_WRITTEN),
   };
   if (!Array.isArray(list)) return { json: serializeRequest({ ...head, entries: list }), failures };

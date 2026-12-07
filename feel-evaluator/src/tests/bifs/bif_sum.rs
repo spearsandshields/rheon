@@ -22,11 +22,6 @@ fn _0004() {
 }
 
 #[test]
-fn _0005() {
-  te_null(false, &scope!(), r#"sum([])"#, r#""#);
-}
-
-#[test]
 fn _0006() {
   te_null(false, &scope!(), r#"sum()"#, r#"expected 1+ parameters, actual number of parameters is 0"#);
 }

@@ -25,7 +25,8 @@
 // the merge base with main (--base <rev> names another base), uncommitted and untracked files
 // included; a change of the root manifest or lock file tests the workspace. A changed ledger file
 // adds the Rust copies of the TCK tests and runs each changed release-tier ledger file on its own;
-// a change of the identity tool, this runner or the TCK summary adds that tool's own tests.
+// a change of the identity tool, this runner or the TCK summary adds that tool's own tests; a
+// change under the guards of a heavy check (HEAVY) adds that check.
 //
 // Each step writes its output to <logs>/<nn>-<step>.log (default .tools/tier/<tier>/); a failing
 // step prints the end of its log. RHEON_WASM_TARGET_DIR, when set, is the CARGO_TARGET_DIR of the
@@ -101,8 +102,33 @@ const SKIPS = '--skip compare_the_number_of_models --skip utils::tests::getting_
 /** The Rust copies of the TCK tests (rheon-model-evaluator). */
 const TCK_COPIES = 'tests::compatibility::';
 const PUBLISHED = ['rheon-feel-number', 'rheon-feel-temporal', 'rheon-feel', 'rheon-feel-regex', 'rheon-feel-parser', 'rheon-feel-evaluator', 'rheon-model', 'rheon-model-evaluator', 'rheon-feel-wasm'];
-const FULL_SIZE = '-p rheon-feel-number -p rheon-feel -p rheon-feel-parser -p rheon-feel-wasm';
+const FULL_SIZE = '-p rheon-feel-number -p rheon-feel -p rheon-feel-temporal -p rheon-feel-parser -p rheon-feel-evaluator -p rheon-feel-wasm';
 const BASELINE = '.tools/baseline/feel.wasm';
+/**
+ * The heavy checks: tests of `rheon-feel-wasm` marked `#[ignore]`, which the everyday run leaves
+ * out. Each is a property held over thousands of evaluations and takes about half a minute. The
+ * fix tier runs a check when a changed file is under one of its `guards`; the release tier runs
+ * all of them at full size.
+ */
+export const HEAVY = [
+  {
+    program: 'paths',
+    tests: ['a_random_evaluation_reads_no_more_than_its_paths', 'a_function_of_the_context_reads_no_more_than_its_paths'],
+    guards: ['feel-evaluator/src/analysis/', 'feel-evaluator/src/flat/', 'wasm/feel-wasm/src/engine', 'wasm/feel-wasm/tests/paths.rs', 'wasm/feel-wasm/tests/shared/'],
+  },
+  {
+    program: 'explain',
+    tests: ['an_explained_evaluation_is_the_evaluation'],
+    guards: ['feel-evaluator/src/flat/', 'wasm/feel-wasm/src/engine', 'wasm/feel-wasm/tests/explain.rs', 'wasm/feel-wasm/tests/shared/', 'wasm/feel-wasm/tests/corpus/', 'tools/identity/requests/'],
+  },
+];
+/** The heavy checks that guard one of `files`. */
+export const heavyFor = (files) => HEAVY.filter((check) => files.some((f) => check.guards.some((g) => f.startsWith(g))));
+/** The cargo test arguments that run the heavy checks `checks`, and those alone. */
+const heavyArgs = (checks) => `-p rheon-feel-wasm ${checks.map((c) => `--test ${c.program}`).join(' ')}`;
+/** The command that runs the heavy checks `checks`, their test programs side by side; `profile` is '' or '--release '. */
+const heavyRun = (checks, profile = '') =>
+  `${checks.map((c) => `cargo test ${profile}-p rheon-feel-wasm --test ${c.program} -- --ignored --exact ${c.tests.join(' ')} & p_${c.program}=$!`).join('; ')}; status=0; ${checks.map((c) => `wait $p_${c.program} || status=1`).join('; ')}; exit $status`;
 const WASM = { wasm: true };
 /** The sets of the group tier that `--only` names. */
 const SETS = ['rust', 'module', 'carried'];
@@ -306,16 +332,24 @@ function groupSteps() {
   ];
 }
 
+// The steps of the group tier that the release tier has in a larger form: `identity-release`
+// compares the same requests and more, and the cases of `oracle-full` begin with those of the
+// quick run.
+const IN_A_RELEASE_STEP = ['identity', 'oracle-quick'];
+
 /** The release tier: the group tier, then the large and slow checks. */
 function releaseSteps() {
   return [
-    ...groupSteps(),
+    ...groupSteps().filter((step) => !IN_A_RELEASE_STEP.includes(step.name)),
     { name: 'identity-release', kind: 'run', command: identity(' --release --verify-cache'), needs: ['build-wasm'], ...IDENTITY },
     { name: 'identity-large', kind: 'run', command: identity(' --large --verify-cache'), needs: ['build-wasm'], input: { env: 'IDENTITY_LARGE_SETS', flag: '--without-large-sets' }, ...IDENTITY },
     { name: 'oracle-full', kind: 'run', command: 'bash tools/number-oracle/run.sh full', needs: ['build-wasm'] },
-    ...cargoTest('full-size', `--release ${FULL_SIZE}`, '', { env: { RHEON_FULL_TESTS: '1' }, ...RELEASE }),
-    { name: 'parser-corpus', kind: 'run', command: `RHEON_PARSER_CORPUS="$PWD/tools/feel-corpus" cargo test --release -p rheon-feel-parser -- --include-ignored`, needs: ['full-size-build'], ...RELEASE },
-    { name: 'stack-report', kind: 'run', command: 'npm run stack -- --report', needs: ['build-wasm'] },
+    { name: 'full-size-build', kind: 'build', command: `cargo test --no-run --release ${FULL_SIZE}`, env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
+    // the test programs side by side, as in the group tier: one after the other, the step takes the sum of their times
+    { name: 'full-size', kind: 'run', command: `node scripts/run-tests.mjs --release ${FULL_SIZE}`, needs: ['full-size-build'], env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
+    { name: 'parser-corpus', kind: 'run', command: `RHEON_PARSER_CORPUS="$PWD/tools/feel-corpus" cargo test --release -p rheon-feel-parser -- --ignored corpus_equals_reference formatter_on_the_corpus`, needs: ['full-size-build'], ...RELEASE },
+    // the heavy checks, all of them, at full size
+    { name: 'heavy', kind: 'run', command: heavyRun(HEAVY, '--release '), needs: ['full-size-build'], env: { RHEON_FULL_TESTS: '1' }, ...RELEASE },
     { name: 'doc', kind: 'build', command: `cargo doc --no-deps ${PUBLISHED.map((c) => `-p ${c}`).join(' ')}`, env: { RUSTDOCFLAGS: '-D warnings' }, ...DEBUG },
   ];
 }
@@ -366,10 +400,18 @@ function fixSteps({ crates, test, base }) {
   if (packages.length || test) steps.push({ name: 'tests-build', kind: 'build', command: `cargo test --no-run ${args || '--workspace'}`, ...DEBUG });
   if (test) steps.push({ name: 'own-test', kind: 'run', command: `cargo test ${args || '--workspace'} -- ${test}`, needs: ['tests-build'], ...DEBUG });
   if (packages.length) steps.push({ name: 'crate-tests', kind: 'run', command: `node scripts/run-tests.mjs ${args} -- ${SKIPS}`, needs: ['tests-build'], ...DEBUG });
+  const heavy = heavyFor(files);
+  if (heavy.length) {
+    steps.push({ name: 'heavy-build', kind: 'build', command: `cargo test --no-run ${heavyArgs(heavy)}`, ...DEBUG });
+    steps.push({ name: 'heavy', kind: 'run', command: heavyRun(heavy), needs: ['heavy-build'], ...DEBUG });
+  }
   steps.push(wasmBuild, identityStep);
   const ledgers = files.filter((f) => /^tools\/identity\/(release\/)?registered\/.*\.json$/.test(f));
   if (ledgers.length) {
-    steps.push({ name: 'tck-copies-build', kind: 'build', command: 'cargo test --no-run -p rheon-model-evaluator', ...DEBUG }, tckCopies(['tck-copies-build']));
+    // the tests of a touched crate already ran: the copies are among those of rheon-model-evaluator
+    if (!packages.includes('--workspace') && !packages.includes('rheon-model-evaluator')) {
+      steps.push({ name: 'tck-copies-build', kind: 'build', command: 'cargo test --no-run -p rheon-model-evaluator', ...DEBUG }, tckCopies(['tck-copies-build']));
+    }
     for (const ledger of ledgers.filter((f) => f.startsWith('tools/identity/release/') && existsSync(path.join(root, f)))) {
       steps.push({ name: `ledger-${path.basename(ledger, '.json')}`, kind: 'run', command: `node tools/identity/equal.mjs ${BASELINE} dist/feel.wasm --ledger ${ledger} --cache .tools/identity-cache`, needs: ['build-wasm'], ...IDENTITY });
     }

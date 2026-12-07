@@ -17,9 +17,12 @@ fn assert_time_fraction(digits: &str, nanos: u64) {
   assert_eq!(expected, time.to_string(), "10:00:00.{digits}");
 }
 
+/// Every fraction of six digits at full size (`RHEON_FULL_TESTS`); by default every 23rd of
+/// them (a step without a factor of ten: every last digit is met), and every one of four.
 #[test]
 fn every_fraction_of_up_to_six_digits_is_exact() {
-  for n in 0..1_000_000_u64 {
+  let step = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 1 } else { 23 };
+  for n in (0..1_000_000_u64).step_by(step) {
     assert_time_fraction(&format!("{n:06}"), n * 1_000);
   }
   for n in 0..10_000_u64 {

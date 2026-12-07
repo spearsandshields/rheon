@@ -1,6 +1,6 @@
 //! The rules of name resolution, each shown on the names an expression reads.
 
-use crate::flat::resolve::{Info, NONE, Resolved, Stop, resolve, uses};
+use crate::flat::resolve::{Info, NONE, Resolved, Stop, resolve};
 use rheon_feel::{FeelScope, Name};
 use rheon_feel_parser::AstNode;
 
@@ -38,35 +38,6 @@ fn reads_of(resolved: &Resolved) -> Vec<String> {
 
 fn reads(text: &str) -> Vec<String> {
   reads_of(&resolve(&parse(text)))
-}
-
-/// The free names of `text` with where they are read.
-fn frees(text: &str) -> Vec<String> {
-  let ast = parse(text);
-  let resolved = resolve(&ast);
-  resolved
-    .frees
-    .iter()
-    .map(|free| {
-      let mut used = vec![];
-      for (bit, label) in [
-        (uses::ROOT, "root"),
-        (uses::FUNCTION_BODY, "body"),
-        (uses::FILTER_PREDICATE, "filter"),
-        (uses::CALLEE, "callee"),
-      ] {
-        if free.uses & bit != 0 {
-          used.push(label);
-        }
-      }
-      format!(
-        "{}{} {}",
-        resolved.names[free.name as usize],
-        if free.qualified { " qualified" } else { "" },
-        used.join("+")
-      )
-    })
-    .collect()
 }
 
 #[test]
@@ -116,7 +87,7 @@ fn a_name_has_one_index_however_many_names_come_before_it() {
   // a free name read before and after `partial` is reported once
   let names: Vec<String> = (1..=16).map(|k| format!("a{k}")).collect();
   let text = format!("[{}, partial, b, a1]", names.join(", "));
-  assert_eq!(18, frees(&text).len(), "{:?}", frees(&text));
+  assert_eq!(18, resolve(&parse(&text)).frees.len(), "{text}");
 }
 
 #[test]
@@ -159,14 +130,12 @@ fn parameters_of_one_name_share_a_slot() {
   let resolved = resolve(&ast);
   assert_eq!(vec!["a: slot 0", "b: slot 1", "c: free 0"], reads_of(&resolved));
   assert_eq!([0, 1, 0], *resolved.functions[0].params);
-  assert_eq!(vec!["c body"], frees("function(a, b, a) a + b + c"));
 }
 
 #[test]
 fn a_body_reads_the_names_it_does_not_bind_from_outside() {
   // `f` is not seen by its own value: the body reads it from the scopes of its callers
   assert_eq!(vec!["f: free 0", "n: slot 0", "f: slot 0"], reads("{f: function(n) f(n - 1), r: f(2)}"));
-  assert_eq!(vec!["f body+callee"], frees("{f: function(n) f(n - 1), r: f(2)}"));
 }
 
 #[test]
@@ -177,7 +146,6 @@ fn types_of_parameters_are_read_where_the_function_is_defined() {
 #[test]
 fn qualified_names_of_one_segment_read_as_names() {
   assert_eq!(vec!["t: free 0"], reads("2 instance of t"));
-  assert_eq!(vec!["t qualified root"], frees("2 instance of t"));
   assert_eq!(vec!["t: slot 0"], reads("for t in [1] return 2 instance of t"));
 }
 
@@ -187,11 +155,6 @@ fn qualified_names_of_several_segments_are_searched() {
   let ast = AstNode::QualifiedName(vec![segment("a"), segment("b")]);
   assert_eq!(vec!["a.b: search"], reads_of(&resolve(&ast)));
   assert_eq!(vec!["a.b: search"], reads("for a in [{b: 1}] return 2 instance of a.b"));
-  // the report says where the first segment is read
-  assert_eq!(vec!["a qualified root+filter"], frees("[{a: {b: 1}}][2 instance of a.b]"));
-  let callee = AstNode::FunctionInvocation(Box::new(ast), Box::new(AstNode::PositionalParameters(vec![])));
-  let resolved = resolve(&callee);
-  assert_eq!(uses::ROOT | uses::CALLEE, resolved.frees[0].uses);
 }
 
 #[test]
@@ -218,14 +181,6 @@ fn shapes_that_are_evaluated_as_errors_read_nothing() {
 }
 
 #[test]
-fn the_report_lists_free_names_in_order_of_first_read() {
-  assert_eq!(
-    vec!["x root+filter", "abs root+callee", "y root", "count root+callee", "z root+filter"],
-    frees("if x > 1 then abs(y) else count([1][x > z])")
-  );
-}
-
-#[test]
 fn iteration_variables_named_twice_are_reported() {
   let ast = parse("for x in [1], x in [2] return x");
   let resolved = resolve(&ast);
@@ -234,46 +189,4 @@ fn iteration_variables_named_twice_are_reported() {
   };
   assert_ne!(NONE, duplicate);
   assert_eq!("x", resolved.names[duplicate as usize].to_string());
-}
-
-#[test]
-fn the_dump_shows_nodes_and_tables() {
-  let ast = parse("{f: function(x) x + y, y: 10, r: f(2)}.r");
-  let expected = "\
-Path: entry r @-
-  Context: layout 0, stop None @-
-    ContextEntry @0
-      ContextEntryKey @0
-      Numeric @0
-    ContextEntry @1
-      ContextEntryKey @1
-      FunctionDefinition: proto 0 @1
-        FormalParameters @1
-          FormalParameter @1
-            ParameterName @1
-            FeelType @1
-        FunctionBody @1
-          Add @3
-            Name x: slot 0 @3
-            Name y: free 0 @3
-    ContextEntry @4
-      ContextEntryKey @4
-      FunctionInvocation @4
-        Name f: slot 1 @4
-        Numeric @4
-proto 0: params [0], binders 1, region 3, closure [y]
-  Add @3
-    Name x: slot 0 @3
-    Name y: free 0 @3
-root binders 3
-layout 0 Context: y=slot 0 f=slot 1 r=slot 2
-layout 1 Params: x=slot 0
-region 0: layout 0 visible 0 in -
-region 1: layout 0 visible 1 in -
-region 2: closure in -
-region 3: layout 1 visible 1 in 2
-region 4: layout 0 visible 2 in -
-free 0: y uses 0010
-";
-  assert_eq!(expected, resolve(&ast).dump());
 }

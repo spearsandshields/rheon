@@ -1,0 +1,428 @@
+[
+  {
+    "request": {
+      "op": "evaluate",
+      "reads": true,
+      "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+      "context": {
+        "applicant": {
+          "income": null
+        },
+        "loans": [
+          {
+            "active": true,
+            "payment": 120
+          }
+        ]
+      }
+    },
+    "why": "0.12.0 removes the field reads of evaluate, evaluateAll and evaluateEach: an answer has no reads and no readsComplete, and the field is named in a warning like any field that a request does not have. What an expression can read of its context is op paths; what an evaluation did is op explain.",
+    "old": {
+      "diagnostics": {
+        "count": 0,
+        "messages": []
+      },
+      "ok": true,
+      "reads": [
+        {
+          "missing": false,
+          "null": false,
+          "path": [
+            "applicant"
+          ],
+          "text": "applicant",
+          "whole": false
+        },
+        {
+          "missing": false,
+          "null": true,
+          "path": [
+            "applicant",
+            "income"
+          ],
+          "text": "applicant.income",
+          "whole": true
+        }
+      ],
+      "readsComplete": true,
+      "result": {
+        "display": "0",
+        "feel": "0",
+        "isNull": false,
+        "type": "number",
+        "typed": {
+          "components": null,
+          "list": null,
+          "simple": {
+            "isNil": false,
+            "text": "0",
+            "type": "xsd:decimal"
+          }
+        }
+      },
+      "warnings": []
+    },
+    "new": {
+      "diagnostics": {
+        "count": 0,
+        "messages": []
+      },
+      "ok": true,
+      "result": {
+        "display": "0",
+        "feel": "0",
+        "isNull": false,
+        "type": "number",
+        "typed": {
+          "components": null,
+          "list": null,
+          "simple": {
+            "isNil": false,
+            "text": "0",
+            "type": "xsd:decimal"
+          }
+        }
+      },
+      "warnings": [
+        {
+          "message": "expected a field of a request (op, dialect, expression, context, contextFormat, input, tzOffsetMinutes, now, language, errorMode, maxSteps, evaluations, entries, id, cursor, outline, tree, types, width), found 'reads', which is not read"
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "op": "evaluateAll",
+      "reads": true,
+      "context": {
+        "a": 1,
+        "b": {
+          "c": 2
+        }
+      },
+      "evaluations": [
+        {
+          "id": "sum",
+          "expression": "a + 1"
+        },
+        {
+          "id": "member",
+          "expression": "b.c"
+        }
+      ]
+    },
+    "why": "0.12.0 removes the field reads of evaluate, evaluateAll and evaluateEach: an answer has no reads and no readsComplete, and the field is named in a warning like any field that a request does not have. What an expression can read of its context is op paths; what an evaluation did is op explain.",
+    "old": {
+      "contextWarnings": [],
+      "ok": true,
+      "results": [
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "sum",
+          "ok": true,
+          "reads": [
+            {
+              "missing": false,
+              "null": false,
+              "path": [
+                "a"
+              ],
+              "text": "a",
+              "whole": true
+            }
+          ],
+          "readsComplete": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": []
+        },
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "member",
+          "ok": true,
+          "reads": [
+            {
+              "missing": false,
+              "null": false,
+              "path": [
+                "b"
+              ],
+              "text": "b",
+              "whole": false
+            },
+            {
+              "missing": false,
+              "null": false,
+              "path": [
+                "b",
+                "c"
+              ],
+              "text": "b.c",
+              "whole": true
+            }
+          ],
+          "readsComplete": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": []
+        }
+      ]
+    },
+    "new": {
+      "contextWarnings": [
+        {
+          "message": "expected a field of an evaluateAll request (op, context, contextFormat, tzOffsetMinutes, now, language, evaluations), found 'reads', which is not read"
+        }
+      ],
+      "ok": true,
+      "results": [
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "sum",
+          "ok": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": []
+        },
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "member",
+          "ok": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": []
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "op": "evaluateEach",
+      "reads": true,
+      "expression": "a + 1",
+      "entries": [
+        {
+          "id": "one",
+          "context": {
+            "a": 1
+          }
+        },
+        {
+          "id": "null",
+          "context": {
+            "a": null
+          }
+        }
+      ]
+    },
+    "why": "0.12.0 removes the field reads of evaluate, evaluateAll and evaluateEach: an answer has no reads and no readsComplete, and the field is named in a warning like any field that a request does not have. What an expression can read of its context is op paths; what an evaluation did is op explain.",
+    "old": {
+      "ok": true,
+      "results": [
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "one",
+          "ok": true,
+          "reads": [
+            {
+              "missing": false,
+              "null": false,
+              "path": [
+                "a"
+              ],
+              "text": "a",
+              "whole": true
+            }
+          ],
+          "readsComplete": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": []
+        },
+        {
+          "diagnostics": {
+            "count": 1,
+            "messages": [
+              "[addition] incompatible types: null + 1"
+            ]
+          },
+          "id": "null",
+          "ok": true,
+          "reads": [
+            {
+              "missing": false,
+              "null": true,
+              "path": [
+                "a"
+              ],
+              "text": "a",
+              "whole": true
+            }
+          ],
+          "readsComplete": true,
+          "result": {
+            "display": "null",
+            "feel": "null([addition] incompatible types: null + 1)",
+            "isNull": true,
+            "nullReason": "[addition] incompatible types: null + 1",
+            "type": "Null",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": true,
+                "text": null,
+                "type": null
+              }
+            }
+          },
+          "warnings": []
+        }
+      ]
+    },
+    "new": {
+      "ok": true,
+      "results": [
+        {
+          "diagnostics": {
+            "count": 0,
+            "messages": []
+          },
+          "id": "one",
+          "ok": true,
+          "result": {
+            "display": "2",
+            "feel": "2",
+            "isNull": false,
+            "type": "number",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": false,
+                "text": "2",
+                "type": "xsd:decimal"
+              }
+            }
+          },
+          "warnings": [
+            {
+              "message": "expected a field of an evaluateEach request (op, dialect, expression, contextFormat, tzOffsetMinutes, now, language, errorMode, maxSteps, entries), found 'reads', which is not read"
+            }
+          ]
+        },
+        {
+          "diagnostics": {
+            "count": 1,
+            "messages": [
+              "[addition] incompatible types: null + 1"
+            ]
+          },
+          "id": "null",
+          "ok": true,
+          "result": {
+            "display": "null",
+            "feel": "null([addition] incompatible types: null + 1)",
+            "isNull": true,
+            "nullReason": "[addition] incompatible types: null + 1",
+            "type": "Null",
+            "typed": {
+              "components": null,
+              "list": null,
+              "simple": {
+                "isNil": true,
+                "text": null,
+                "type": null
+              }
+            }
+          },
+          "warnings": [
+            {
+              "message": "expected a field of an evaluateEach request (op, dialect, expression, contextFormat, tzOffsetMinutes, now, language, errorMode, maxSteps, entries), found 'reads', which is not read"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

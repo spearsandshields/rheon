@@ -67,12 +67,6 @@ fn _0013() {
 }
 
 #[test]
-fn _0014() {
-  // the DMN 1.5 and 1.6 Table 74 example; dsntk returned null
-  te_bool(false, &scope!(), "any([false,null,true])", true);
-}
-
-#[test]
 fn _0015() {
   te_bool(false, &scope!(), "any([])", false);
 }

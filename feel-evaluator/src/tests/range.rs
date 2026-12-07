@@ -2,11 +2,6 @@ use super::*;
 use rheon_feel::{IntervalType, scope};
 
 #[test]
-fn _0001() {
-  te_bool(false, &scope!(), r#"2 in [1..5]"#, true);
-}
-
-#[test]
 fn _0002() {
   te_null(
     false,

@@ -117,18 +117,6 @@ fn _0011() {
 }
 
 #[test]
-fn _0012() {
-  //--------------------------------------------------------------------------------------------------------------------
-  // This is tricky. `x` iterates over values that are lists. So in each iteration,
-  // the value of `x` is a list (the nested one).
-  // So the variable `y` always sees a list of numbers, so it iterates over numbers,
-  // and because we care only about variable `y` in the result (which is a number in each iteration),
-  // so the final result is a list of numbers.
-  //--------------------------------------------------------------------------------------------------------------------
-  te_be_value(false, &scope!(), "for x in [[1,2],[3,4]], y in x return y", "[1, 2, 3, 4]");
-}
-
-#[test]
 fn _0013() {
   //--------------------------------------------------------------------------------------------------------------------
   // Binding variable pointing to another variable can not be the before the pointed one.

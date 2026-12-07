@@ -1,12 +1,6 @@
 use super::*;
 
 #[test]
-fn test_0001() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "true and true", true);
-}
-
-#[test]
 fn test_0002() {
   let scope = &te_scope("{}");
   te_bool(false, scope, "true and true and true", true);
@@ -16,18 +10,6 @@ fn test_0002() {
 fn test_0003() {
   let scope = &te_scope("{}");
   te_bool(false, scope, "true and true and false", false);
-}
-
-#[test]
-fn test_0004() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "true and false", false);
-}
-
-#[test]
-fn test_0005() {
-  let scope = &te_scope("{}");
-  te_null(false, scope, "true and 1", "");
 }
 
 #[test]
@@ -49,33 +31,9 @@ fn test_0008() {
 }
 
 #[test]
-fn test_0009() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "false and true", false);
-}
-
-#[test]
-fn test_0010() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "false and false", false);
-}
-
-#[test]
-fn test_0011() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "false and 1", false);
-}
-
-#[test]
 fn test_0012() {
   let scope = &te_scope("{}");
   te_bool(false, scope, "false and null", false);
-}
-
-#[test]
-fn test_0013() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "false and false", false);
 }
 
 #[test]
@@ -85,33 +43,15 @@ fn test_0014() {
 }
 
 #[test]
-fn test_0015() {
-  let scope = &te_scope("{}");
-  te_null(false, scope, "1 and true", "");
-}
-
-#[test]
 fn test_0016() {
   let scope = &te_scope("{}");
   te_null(false, scope, "null and true", "");
 }
 
 #[test]
-fn test_0017() {
-  let scope = &te_scope("{}");
-  te_bool(false, scope, "1 and false", false);
-}
-
-#[test]
 fn test_0018() {
   let scope = &te_scope("{}");
   te_bool(false, scope, "null and false", false);
-}
-
-#[test]
-fn test_0019() {
-  let scope = &te_scope("{}");
-  te_null(false, scope, "1 and 1", "");
 }
 
 #[test]

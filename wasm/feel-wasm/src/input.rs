@@ -5,7 +5,6 @@ use rheon_feel::diagnostics;
 use rheon_feel::message::{MessageArg, Size, arg};
 use rheon_feel::values::{TypeOf, Value};
 use rheon_feel::{FeelNumber, FeelScope, Name};
-use rheon_feel_evaluator::Noted;
 use rheon_feel_parser::AstNode;
 use serde_json::{Map, Value as Json};
 use std::fmt;
@@ -200,11 +199,8 @@ pub fn json_object_into_context(map: Map<String, Json>, path: &Path, warnings: &
 /// context.
 ///
 /// The tree of the text is returned beside the context (none for an empty text): it says where
-/// the functions of the context are written. With `noting`, those functions note what they run
-/// in the evaluations that invoke them ([rheon_feel_evaluator::evaluate_seeing]), which is said
-/// beside the tree.
-#[allow(clippy::type_complexity)]
-pub fn feel_context(text: &str, warnings: &mut Vec<Warning>, noting: bool) -> Result<(FeelContext, Option<(AstNode, Option<Noted>)>), String> {
+/// the functions of the context are written.
+pub fn feel_context(text: &str, warnings: &mut Vec<Warning>) -> Result<(FeelContext, Option<AstNode>), String> {
   if rheon_feel::names::trim(text).is_empty() {
     return Ok((FeelContext::default(), None));
   }
@@ -212,17 +208,11 @@ pub fn feel_context(text: &str, warnings: &mut Vec<Warning>, noting: bool) -> Re
   let node = rheon_feel_parser::parse_context(&scope, text).map_err(|e| format!("invalid FEEL context: {e}"))?;
   crate::engine::check_ast_depth(&node).map_err(|e| format!("invalid FEEL context: {e}"))?;
   // the context's errors are not counted in the response, only its warnings are reported
-  let ((outcome, noted), diagnostics) = diagnostics::collect(|| match noting {
-    true => {
-      let (outcome, noted) = rheon_feel_evaluator::evaluate_seeing(&scope, &node);
-      (outcome, Some(noted))
-    }
-    false => (rheon_feel_evaluator::evaluate(&scope, &node), None),
-  });
+  let (outcome, diagnostics) = diagnostics::collect(|| rheon_feel_evaluator::evaluate(&scope, &node));
   let value = outcome.into_result().map_err(|abort| abort.to_string())?;
   warnings.extend(diagnostics.warnings().iter().map(Warning::from));
   match value {
-    Value::Context(ctx) => Ok((Arc::unwrap_or_clone(ctx), Some((node, noted)))),
+    Value::Context(ctx) => Ok((Arc::unwrap_or_clone(ctx), Some(node))),
     Value::Null(Some(reason)) => Err(format!("FEEL context evaluated to null: {reason}")),
     other => Err(format!("FEEL context literal expected, it evaluated to {} ({})", arg(&other), arg(&TypeOf(&other)))),
   }

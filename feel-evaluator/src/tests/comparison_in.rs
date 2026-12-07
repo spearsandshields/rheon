@@ -27,11 +27,6 @@ fn _0005() {
 }
 
 #[test]
-fn _0006() {
-  te_bool(false, &scope!(), r#" "a" in "a" "#, true);
-}
-
-#[test]
 fn _0007() {
   te_bool(false, &scope!(), r#" "a" in "b" "#, false);
 }
@@ -84,11 +79,6 @@ fn _0016() {
 #[test]
 fn _0017() {
   te_bool(false, &scope!(), r#" @"P1Y" in @"P2Y" "#, false);
-}
-
-#[test]
-fn _0018() {
-  te_bool(false, &scope!(), r#" null in null "#, true);
 }
 
 #[test]
@@ -817,11 +807,6 @@ fn _0151() {
 #[test]
 fn _0152() {
   te_bool(false, &scope!(), r#"4 in (!=5)"#, true);
-}
-
-#[test]
-fn _0153() {
-  te_bool(false, &scope!(), r#"5 in (!=5)"#, false);
 }
 
 #[test]

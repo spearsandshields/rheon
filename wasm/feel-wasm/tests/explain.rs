@@ -95,6 +95,7 @@ fn settled(mut response: Json) -> Json {
 }
 
 #[test]
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
 fn an_explained_evaluation_is_the_evaluation() {
   big_stack::with_big_stack(|| {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

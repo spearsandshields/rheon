@@ -147,8 +147,7 @@ pub(crate) enum Place {
 
 /// The binders of one binding construct, in binding order.
 pub(crate) struct Layout {
-  /// The construct (shown by the tests' dump of a resolution).
-  #[cfg_attr(not(test), allow(dead_code))]
+  /// The construct.
   pub(crate) kind: LayoutKind,
   /// The name and the place of each binder.
   pub(crate) entries: Box<[(u32, Place)]>,
@@ -267,24 +266,6 @@ pub(crate) struct Proto {
 /// A name read from outside the body that reads it.
 pub(crate) struct Free {
   pub(crate) name: u32,
-  /// Read as a qualified name: no built-in function stands for it.
-  #[cfg_attr(not(test), allow(dead_code))]
-  pub(crate) qualified: bool,
-  /// Where it is read ([uses]).
-  #[cfg_attr(not(test), allow(dead_code))]
-  pub(crate) uses: u8,
-}
-
-/// Where a free name is read, a bit each.
-pub(crate) mod uses {
-  /// In the root expression: from the input.
-  pub(crate) const ROOT: u8 = 1;
-  /// In the body of a function: from the context literals it is written in and its closure first.
-  pub(crate) const FUNCTION_BODY: u8 = 2;
-  /// In the predicate of a filter: from the item first.
-  pub(crate) const FILTER_PREDICATE: u8 = 4;
-  /// As the function of an invocation.
-  pub(crate) const CALLEE: u8 = 8;
 }
 
 impl<'a> Resolved<'a> {
@@ -344,7 +325,6 @@ fn resolve_as(ast: &AstNode, closures: bool) -> Resolved<'_> {
     decided: std::collections::HashSet::new(),
     free_names: vec![],
     body: Body {
-      proto: NONE,
       region: NONE,
       records: 0,
       next: 0,
@@ -378,8 +358,6 @@ fn count(ast: &AstNode) -> usize {
 /// The state of the body being resolved.
 #[derive(Clone, Copy)]
 struct Body {
-  /// The function whose body it is, [NONE] for the root expression.
-  proto: u32,
   /// The innermost region at the position being resolved.
   region: u32,
   /// The records open at that position (walks of `for`, `some`, `every` and filters).
@@ -509,7 +487,7 @@ impl<'a> Resolver<'a> {
   }
 
   /// What `name` reads at the position being resolved.
-  fn read(&mut self, name: &'a Name, qualified: bool, callee: bool) -> Read {
+  fn read(&mut self, name: &'a Name, qualified: bool) -> Read {
     let name = self.name(name);
     let mut probes = vec![];
     let mut region = self.body.region;
@@ -530,12 +508,11 @@ impl<'a> Resolver<'a> {
       }
       region = parent;
     }
-    let used = self.uses(!probes.is_empty(), callee);
     self.beyond(name);
     Read {
       name,
       probes: probes.into(),
-      target: Target::Free(self.free(name, qualified, used)),
+      target: Target::Free(self.free(name, qualified)),
     }
   }
 
@@ -592,42 +569,13 @@ impl<'a> Resolver<'a> {
     }
   }
 
-  /// Where a free name is read at the position being resolved: in the root expression or in a
-  /// body, in the predicate of a filter (`in_filter`) or not, as the function of an invocation
-  /// (`callee`) or not.
-  fn uses(&self, in_filter: bool, callee: bool) -> u8 {
-    let mut used = if self.body.proto == NONE { uses::ROOT } else { uses::FUNCTION_BODY };
-    if in_filter {
-      used |= uses::FILTER_PREDICATE;
-    }
-    if callee {
-      used |= uses::CALLEE;
-    }
-    used
-  }
-
-  /// Whether the position being resolved is in the predicate of a filter of its body.
-  fn in_filter(&self) -> bool {
-    let mut region = self.body.region;
-    while region != NONE {
-      let Region { parent, kind } = self.out.regions[region as usize];
-      match kind {
-        RegionKind::Item { .. } => return true,
-        RegionKind::Closure => return false,
-        RegionKind::Layout { .. } => region = parent,
-      }
-    }
-    false
-  }
-
-  fn free(&mut self, name: u32, qualified: bool, used: u8) -> u32 {
+  fn free(&mut self, name: u32, qualified: bool) -> u32 {
     let mut index = self.free_names[name as usize][qualified as usize];
     if index == NONE {
       index = self.out.frees.len() as u32;
       self.free_names[name as usize][qualified as usize] = index;
-      self.out.frees.push(Free { name, qualified, uses: 0 });
+      self.out.frees.push(Free { name });
     }
-    self.out.frees[index as usize].uses |= used;
     index
   }
 
@@ -639,10 +587,10 @@ impl<'a> Resolver<'a> {
     use AstNode::*;
     match ast {
       Name(name) => {
-        let read = self.read(name, false, false);
+        let read = self.read(name, false);
         self.add(ast, Info::Read(read), &[])
       }
-      QualifiedName(segments) => self.qualified_name(ast, segments, false),
+      QualifiedName(segments) => self.qualified_name(ast, segments),
       Context(entries) => self.context(ast, entries),
       For(contexts, body) => self.for_expression(ast, contexts, body),
       Some(contexts, satisfies) | Every(contexts, satisfies) => self.quantified(ast, contexts, satisfies),
@@ -741,7 +689,7 @@ impl<'a> Resolver<'a> {
   /// A qualified name: of one segment it reads as a name, of several it is searched along the
   /// chain of its position at run time. A name with a segment that is no segment keeps
   /// its segments as children and reads nothing.
-  fn qualified_name(&mut self, ast: &'a AstNode, segments: &'a [AstNode], callee: bool) -> u32 {
+  fn qualified_name(&mut self, ast: &'a AstNode, segments: &'a [AstNode]) -> u32 {
     let names: Option<Vec<&Name>> = segments
       .iter()
       .map(|segment| match segment {
@@ -751,15 +699,14 @@ impl<'a> Resolver<'a> {
       .collect();
     match names.as_deref() {
       Some([name]) => {
-        let read = self.read(name, true, callee);
+        let read = self.read(name, true);
         self.add(ast, Info::Read(read), &[])
       }
       Some(names) => {
         let first = match names.first() {
           Some(first) => {
             let first = self.name(first);
-            let used = self.uses(self.in_filter(), callee);
-            self.free(first, true, used);
+            self.free(first, true);
             self.beyond(first);
             first
           }
@@ -983,7 +930,6 @@ impl<'a> Resolver<'a> {
           let outer = self.body;
           self.sites.push((proto, outer.region));
           self.body = Body {
-            proto,
             region: NONE,
             records: 0,
             next: 0,
@@ -1039,14 +985,7 @@ impl<'a> Resolver<'a> {
   /// An invocation: the function, then the arguments in the order written (for named arguments,
   /// their values).
   fn invocation(&mut self, ast: &'a AstNode, callee: &'a AstNode, arguments: &'a AstNode) -> u32 {
-    let mut kids = vec![match callee {
-      AstNode::Name(name) => {
-        let read = self.read(name, false, true);
-        self.add(callee, Info::Read(read), &[])
-      }
-      AstNode::QualifiedName(segments) => self.qualified_name(callee, segments, true),
-      _ => self.node(callee),
-    }];
+    let mut kids = vec![self.node(callee)];
     match arguments {
       AstNode::PositionalParameters(items) => kids.extend(self.nodes(items)),
       AstNode::NamedParameters(items) => {
@@ -1110,88 +1049,6 @@ pub(crate) fn variables(contexts: &AstNode, quantified: bool) -> Vec<(&Name, Vec
 
 #[cfg(test)]
 impl Resolved<'_> {
-  /// A stable text of the resolved expression: its nodes, each under its parent, then its tables.
-  pub(crate) fn dump(&self) -> String {
-    use std::fmt::Write;
-    let mut text = String::new();
-    self.dump_node(&mut text, self.root(), 0);
-    for (index, proto) in self.functions.iter().enumerate() {
-      let _ = writeln!(
-        text,
-        "proto {index}: params {:?}, binders {}, region {}, closure {}",
-        proto.params,
-        proto.binders,
-        self.index(proto.region),
-        proto.closure
-      );
-      if proto.body != NONE {
-        self.dump_node(&mut text, proto.body, 1);
-      }
-    }
-    let _ = writeln!(text, "root binders {}", self.root.binders);
-    for (index, layout) in self.layouts.iter().enumerate() {
-      let entries: Vec<String> = layout
-        .entries
-        .iter()
-        .map(|(name, place)| format!("{}={}", self.names[*name as usize], place_text(*place)))
-        .collect();
-      let _ = writeln!(text, "layout {index} {:?}: {}", layout.kind, entries.join(" "));
-    }
-    for (index, region) in self.regions.iter().enumerate() {
-      let kind = match region.kind {
-        RegionKind::Layout { layout, visible } => format!("layout {layout} visible {visible}"),
-        RegionKind::Item { record } => format!("item r{record}"),
-        RegionKind::Closure => "closure".to_string(),
-      };
-      let _ = writeln!(text, "region {index}: {kind} in {}", self.index(region.parent));
-    }
-    for (index, free) in self.frees.iter().enumerate() {
-      let _ = writeln!(
-        text,
-        "free {index}: {}{} uses {:04b}",
-        self.names[free.name as usize],
-        if free.qualified { " (qualified)" } else { "" },
-        free.uses
-      );
-    }
-    text
-  }
-
-  fn index(&self, index: u32) -> String {
-    if index == NONE { "-".to_string() } else { index.to_string() }
-  }
-
-  fn dump_node(&self, text: &mut String, node: u32, depth: usize) {
-    use std::fmt::Write;
-    let rnode = &self.nodes[node as usize];
-    let debug = format!("{:?}", rnode.ast);
-    let kind = debug.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
-    let _ = write!(text, "{:indent$}{kind}", "", indent = depth * 2);
-    match rnode.ast {
-      AstNode::Name(name) => {
-        let _ = write!(text, " {name}");
-      }
-      AstNode::QualifiedName(segments) => {
-        let names: Vec<String> = segments.iter().map(|segment| format!("{segment:?}")).collect();
-        let _ = write!(text, " {}", names.join("."));
-      }
-      _ => {}
-    }
-    let _ = match &rnode.info {
-      Info::None => Ok(()),
-      Info::Read(read) => write!(text, ": {}", self.read_text(read)),
-      Info::Context { layout, stop } => write!(text, ": layout {layout}, stop {stop:?}"),
-      Info::Iteration { layout, record, duplicate } => write!(text, ": layout {layout}, record r{record}, duplicate {}", self.index(*duplicate)),
-      Info::Filter { record } => write!(text, ": record r{record}"),
-      Info::Function { proto } => write!(text, ": proto {}", self.index(*proto)),
-      Info::Entry { name } => write!(text, ": entry {}", self.names[*name as usize]),
-    };
-    let _ = writeln!(text, " @{}", self.index(rnode.region));
-    for &kid in self.kids(node) {
-      self.dump_node(text, kid, depth + 1);
-    }
-  }
-
   /// The text of what a name reads: `item r0, free 1`.
   pub(crate) fn read_text(&self, read: &Read) -> String {
     let mut parts: Vec<String> = read.probes.iter().map(|record| format!("item r{record}")).collect();

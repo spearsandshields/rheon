@@ -26,12 +26,6 @@ fn _0003() {
   eq("decision_0001", &CTX_3, r#"{Discount: 0.05, Priority: "Low"}"#);
 }
 
-#[test]
-fn _0004() {
-  // No rule matches, so null value is returned.
-  eq("decision_0001", &CTX_4, r#"null(no rules matched, no output value defined)"#);
-}
-
 /// DMN 1.6 §10.3.2.10: when no rule matches, "the result is given by the default output value,
 /// or null if no default output value is specified": a null the specification defines, so no
 /// error. The null keeps its reason as a note, and strict mode does not stop at it.

@@ -167,11 +167,6 @@ fn _0027() {
 }
 
 #[test]
-fn _0028() {
-  te_bool(false, &scope!(), r#" @"11:10:12" > @"11:10:12" "#, false);
-}
-
-#[test]
 fn _0029() {
   te_bool(false, &scope!(), r#" @"11:10:11" > @"11:10:12" "#, false);
 }

@@ -210,36 +210,6 @@ struct Tally {
   /// Those with a value that is not null.
   values: usize,
   wrong: Vec<String>,
-  /// Of the reads of evaluations: those with fewer paths than the text can read.
-  narrower: usize,
-  /// Of the reads of evaluations: those with a path that the paths of the text do not cover.
-  uncovered: Vec<String>,
-  /// Of the reads of evaluations: the paths that a read found null or not there.
-  flagged: usize,
-  /// Of those, the ones where the context has no null, or nothing missing, at the path.
-  invented: Vec<String>,
-}
-
-/// Whether the values of `context` at the path `segments` have a null among them (`null`) and
-/// whether a value is not there (`missing`): an entry that its context has not, or an entry of
-/// a value that is no context. A path is read as FEEL reads values: an entry of a list is the
-/// entry of each item, the items of a value that is no list are the value. `scope`: the value
-/// is the scope, whose names are not there when it has none of them.
-fn holes(value: &Json, segments: &[Json], scope: bool, null: &mut bool, missing: &mut bool) {
-  let Some((segment, rest)) = segments.split_first() else {
-    *null |= value.is_null();
-    return;
-  };
-  match (segment.as_str(), value) {
-    (Some(name), Json::Object(fields)) => match fields.iter().find(|(key, _)| trimmed(key) == name) {
-      Some((_, entry)) => holes(entry, rest, false, null, missing),
-      None => *missing = true,
-    },
-    (Some(_), Json::Array(items)) if !scope => items.iter().for_each(|item| holes(item, segments, false, null, missing)),
-    (Some(_), _) => *missing = true,
-    (None, Json::Array(items)) => items.iter().for_each(|item| holes(item, rest, false, null, missing)),
-    (None, other) => holes(other, rest, false, null, missing),
-  }
 }
 
 /// Paths as text, `*` for a path that is read whole.
@@ -283,77 +253,6 @@ impl Tally {
       return;
     }
     self.compare(request, &full, &paths["paths"]);
-  }
-
-  /// Evaluates `request` with `"reads": true` and with its context cut down to the paths that
-  /// the evaluation says it read; and holds the reads against the paths of the text, which
-  /// cover them.
-  fn check_reads(&mut self, request: &Json) {
-    let mut asked = request.clone();
-    asked["op"] = json!("evaluate");
-    asked["now"] = json!("2026-01-01T10:00:00Z");
-    let plain = call(&asked);
-    asked["reads"] = json!(true);
-    let full = call(&asked);
-    if full["ok"] != true {
-      return;
-    }
-    // the evaluation is the one of a request without the field
-    if ["display", "type", "typed"].iter().any(|field| plain["result"][field] != full["result"][field]) || plain["diagnostics"] != full["diagnostics"] {
-      self.wrong.push(format!(
-        "{}\n    with reads:    {}\n    without reads: {}",
-        request["expression"], full["result"], plain["result"]
-      ));
-      return;
-    }
-    if full["readsComplete"] != true {
-      self.incomplete += 1;
-      return;
-    }
-    asked["op"] = json!("paths");
-    asked.as_object_mut().unwrap().remove("reads");
-    let paths = call(&asked);
-    if paths["ok"] == true && paths["complete"] == true {
-      // a path is covered by itself among the paths of the text (read whole there when it is
-      // read whole here), by a path above it that is read whole, and, when nothing below it
-      // was read, by a path below it; a name that the context has not is nothing to cover
-      let listed = paths["paths"].as_array().unwrap();
-      let segments = |path: &Json| path["path"].as_array().unwrap().clone();
-      for read in full["reads"].as_array().unwrap() {
-        let own = segments(read);
-        let given = own.first().and_then(Json::as_str).is_some_and(|name| request["context"].get(name).is_some());
-        let covered = !given
-          || listed.iter().any(|path| {
-            let other = segments(path);
-            (other == own && (read["whole"] != true || path["whole"] == true))
-              || (path["whole"] == true && own.starts_with(&other))
-              || (read["whole"] != true && other.starts_with(&own))
-          });
-        if !covered {
-          self.uncovered.push(format!(
-            "{}\n    reads {}\n    paths {}",
-            request["expression"],
-            shown(&full["reads"]),
-            shown(&paths["paths"])
-          ));
-          break;
-        }
-      }
-      self.narrower += usize::from(full["reads"].as_array().unwrap().len() < paths["paths"].as_array().unwrap().len());
-    }
-    // a read finds null only where the context has a null, and nothing only where it has none
-    for read in full["reads"].as_array().unwrap() {
-      let (mut null, mut missing) = (false, false);
-      holes(&request["context"], read["path"].as_array().unwrap(), true, &mut null, &mut missing);
-      self.flagged += usize::from(read["null"] == true || read["missing"] == true);
-      if (read["null"] == true && !null) || (read["missing"] == true && !missing) {
-        self.invented.push(format!(
-          "{}\n    {} null {} missing {}, the context has null {null} missing {missing}",
-          request["expression"], read["text"], read["null"], read["missing"]
-        ));
-      }
-    }
-    self.compare(request, &full, &full["reads"]);
   }
 
   /// Evaluates `request` with its context cut down to `paths` and holds the answer against
@@ -563,6 +462,7 @@ fn context() -> Json {
 /// The same over random expressions of every construct that passes a value on, in a context
 /// of every shape.
 #[test]
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
 fn a_random_evaluation_reads_no_more_than_its_paths() {
   big_stack::with_big_stack(|| {
     let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 200_000 } else { 5_000 };
@@ -710,94 +610,20 @@ fn the_cases_of_the_review_read_no_more_than_their_paths() {
   });
 }
 
-/// What an evaluation says it read (`"reads": true`) against evaluation: over the random
-/// expressions and the requests of the request sets, an evaluation with a context that holds
-/// only what the evaluation read gives what the evaluation with the whole context gives; the
-/// paths of the text cover what was read; and the evaluation is the one without the field.
+/// The same for a context that is written as FEEL, with functions among its entries: an
+/// evaluation with a context that holds only the paths of the text gives what the evaluation
+/// with the whole context gives. An entry that is a function is given when a path names it; a
+/// function reads the entries of the context it is written in, so the data that its body reads
+/// is among the paths. Every third round has functions where the text does not write them as
+/// entries (in a list, and an entry that copies one).
 #[test]
-fn an_evaluation_reads_no_more_than_it_says() {
-  big_stack::with_big_stack(|| {
-    let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 200_000 } else { 5_000 };
-    let context = context();
-    // the same context with nulls and without some entries
-    let holed = holed();
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let mut tally = Tally::default();
-    for round in 0..count {
-      let mut text = expression(&mut rng, &mut vec![], 4);
-      // the constructs that leave a part out, in their other forms too
-      if round % 3 == 1 {
-        text = text.replace(" and ", " or ").replace("(some ", "(every ");
-      }
-      tally.check_reads(&json!({"expression": text, "context": if round % 2 == 0 { &context } else { &holed }}));
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files: Vec<_> = std::fs::read_dir(root.join("../../tools/identity/requests"))
-      .expect("the request sets")
-      .map(|entry| entry.unwrap().path())
-      .collect();
-    files.push(root.join("tests/corpus/no-trap.json"));
-    files.sort();
-    let mut requests = BTreeMap::new();
-    for file in files {
-      if file.extension().is_some_and(|extension| extension == "json")
-        && let Ok(read) = serde_json::from_str::<Json>(&std::fs::read_to_string(&file).unwrap())
-      {
-        collect(&read, &mut requests);
-      }
-    }
-    for request in requests.values() {
-      tally.check_reads(request);
-    }
-    let Tally {
-      compared,
-      cut_down,
-      incomplete,
-      values,
-      wrong,
-      narrower,
-      uncovered,
-      flagged,
-      invented,
-    } = tally;
-    println!(
-      "{count} expressions and {} requests, {compared} compared, {cut_down} with a context cut down, {values} with a value, {narrower} with fewer paths than the text reads, {incomplete} not complete, {} wrong, {} not covered; {flagged} paths found null or not there, {} of them not so in the context",
-      requests.len(),
-      wrong.len(),
-      uncovered.len(),
-      invented.len()
-    );
-    for case in wrong.iter().chain(&uncovered).chain(&invented).take(30) {
-      println!("{}", case.chars().take(1500).collect::<String>());
-    }
-    assert!(wrong.is_empty(), "{} evaluations read more than they say", wrong.len());
-    assert!(uncovered.is_empty(), "{} evaluations say a path that the paths of the text do not cover", uncovered.len());
-    assert!(
-      invented.is_empty(),
-      "{} paths are said null or not there where the context has no such value",
-      invented.len()
-    );
-    assert!(flagged > count / 10, "{flagged} paths found null or not there");
-    assert!(
-      compared > count * 9 / 10 && values > count / 5 && narrower > count / 20,
-      "{compared} compared, {values} with a value, {narrower} narrower"
-    );
-  });
-}
-
-/// The same for a context that is written as FEEL, with functions among its entries: what an
-/// evaluation that invokes them says it read, and what the paths of the text say, give the
-/// same answer when the context holds nothing else. An entry that is a function is given when
-/// a path names it; a function reads the entries of the context it is written in, so the data
-/// that its body read is among the paths. Every third round has functions where the text does
-/// not write them as entries (in a list, and an entry that copies one).
-#[test]
-fn a_function_of_the_context_reads_no_more_than_it_says() {
+#[ignore = "heavy: the fix tier runs it when the code it guards changed, the release tier at full size (HEAVY in scripts/tier.mjs)"]
+fn a_function_of_the_context_reads_no_more_than_its_paths() {
   big_stack::with_big_stack(|| {
     let count = if std::env::var_os("RHEON_FULL_TESTS").is_some() { 100_000 } else { 3_000 };
     let (context, holed) = (context(), holed());
     let mut rng = Rng(0xD1B5_4A32_D192_ED03);
-    let (mut read, mut paths) = (Tally::default(), Tally::default());
+    let mut tally = Tally::default();
     // the answers that do not list every name of the context, of those that invoke a function
     let (mut invoked, mut followed) = (0, 0);
     for round in 0..count {
@@ -821,50 +647,32 @@ fn a_function_of_the_context_reads_no_more_than_it_says() {
       }
       let text = invoking(&mut rng, &mut vec![], 4, &names);
       let request = json!({"expression": text, "context": if round % 2 == 0 { &context } else { &holed }, "functions": functions});
-      let before = read.compared;
-      read.check_reads(&request);
-      paths.check(&request, true);
-      if read.compared > before && names.iter().any(|(name, _)| text.contains(&format!("{name}("))) {
+      let before = tally.compared;
+      tally.check(&request, true);
+      if tally.compared > before && names.iter().any(|(name, _)| text.contains(&format!("{name}("))) {
         invoked += 1;
-        let answer = call(&json!({"op": "evaluate", "reads": true, "expression": text, "context": request["context"], "functions": request["functions"]}));
-        let whole = |name: &str| answer["reads"].as_array().unwrap().iter().any(|path| path["text"] == name && path["whole"] == true);
+        let answer = call(&json!({"op": "paths", "expression": text, "context": request["context"], "functions": request["functions"]}));
+        let whole = |name: &str| answer["paths"].as_array().unwrap().iter().any(|path| path["text"] == name && path["whole"] == true);
         followed += usize::from(!["loans", "mixed", "book"].iter().all(|name| whole(name)));
       }
     }
     println!(
-      "{count} expressions; reads: {} compared, {} with a context cut down, {} with a value, {} not complete, {} narrower than the paths, {} paths with a flag; {invoked} that invoke a function, {followed} of them followed; {} wrong, {} not covered, {} flags invented",
-      read.compared,
-      read.cut_down,
-      read.values,
-      read.incomplete,
-      read.narrower,
-      read.flagged,
-      read.wrong.len(),
-      read.uncovered.len(),
-      read.invented.len()
+      "{count} expressions; {} compared, {} with a context cut down, {} with a value, {} not complete; {invoked} that invoke a function, {followed} of them followed; {} wrong",
+      tally.compared,
+      tally.cut_down,
+      tally.values,
+      tally.incomplete,
+      tally.wrong.len()
     );
-    println!(
-      "paths: {} compared, {} with a context cut down, {} wrong",
-      paths.compared,
-      paths.cut_down,
-      paths.wrong.len()
-    );
-    for case in read.wrong.iter().chain(&read.uncovered).chain(&read.invented).chain(&paths.wrong).take(20) {
+    for case in tally.wrong.iter().take(20) {
       println!("{}", case.chars().take(2500).collect::<String>());
     }
-    assert!(read.wrong.is_empty(), "{} evaluations read more than they say", read.wrong.len());
-    assert!(paths.wrong.is_empty(), "{} evaluations read more than their paths", paths.wrong.len());
+    assert!(tally.wrong.is_empty(), "{} evaluations read more than their paths", tally.wrong.len());
     assert!(
-      read.uncovered.is_empty(),
-      "{} evaluations read a path that the paths of the text do not cover",
-      read.uncovered.len()
-    );
-    assert!(read.invented.is_empty(), "{} paths with a flag that the context does not have", read.invented.len());
-    assert!(
-      read.compared > count / 2 && read.values > count / 10,
+      tally.compared > count / 2 && tally.values > count / 10,
       "{} compared, {} with a value",
-      read.compared,
-      read.values
+      tally.compared,
+      tally.values
     );
     assert!(followed > invoked / 3 && invoked > count / 10, "{followed} of {invoked} followed");
   });

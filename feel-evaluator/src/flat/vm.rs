@@ -450,42 +450,6 @@ impl<'p> Vm<'p> {
             super::trace::entered();
           }
         }
-        Op::Ran { node } => super::seen::ran(node),
-        Op::SawEntry { a, name, node } => {
-          if super::seen::active() {
-            let name = &program.names[name as usize];
-            let found = match a.decode() {
-              Operand::Slot(slot) | Operand::Take(slot) => super::seen::entry_of(self.slot(slot), name),
-              Operand::Const(index) => super::seen::entry_of(&self.act.program.consts[index as usize], name),
-            };
-            super::seen::note(node, found);
-          }
-        }
-        Op::SawSearch { search, node } => {
-          if super::seen::active() {
-            // the entry that the last segment names, of the value of the segments before it
-            let info = program.searches[search as usize];
-            let region = if info.region == NONE { self.bottom_region() } else { info.region };
-            if let Some((last, before)) = program.name_lists[info.segments as usize].split_last()
-              && !before.is_empty()
-            {
-              // a first segment that nothing gives is no read of an entry: the predicate of a
-              // filter is evaluated outside the filter first, where no item gives its names
-              if let Some(base) = self.search_from(region, info.first, before) {
-                super::seen::note(node, super::seen::entry_of(&base, last));
-              }
-            }
-          }
-        }
-        Op::SawProbe { probe, node } => {
-          if super::seen::active() {
-            let probe = program.probes[probe as usize];
-            if let Some(item @ Value::Context(_)) = self.filter_of(self.act.records, probe.record).item() {
-              let found = super::seen::entry_of(item, &program.names[probe.name as usize]);
-              super::seen::note(node, found);
-            }
-          }
-        }
         Op::Record { src, target } => {
           if super::trace::wants(target) {
             let value = match src.decode() {

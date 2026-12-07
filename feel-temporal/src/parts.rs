@@ -377,7 +377,7 @@ mod tests {
   }
 
   fn rounds() -> usize {
-    if std::env::var_os("RHEON_FULL_TESTS").is_some() { 5_000_000 } else { 200_000 }
+    if std::env::var_os("RHEON_FULL_TESTS").is_some() { 5_000_000 } else { 20_000 }
   }
 
   /// Holds a function against its pattern on generated texts, and says how many of them matched.

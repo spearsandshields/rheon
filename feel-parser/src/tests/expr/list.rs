@@ -2,21 +2,6 @@ use super::super::*;
 use crate::token::TokenType::*;
 
 #[test]
-fn _0001() {
-  let scope = scope!();
-  accept(
-    &scope,
-    StartBoxedExpression,
-    r#"[]"#,
-    r#"
-       List
-       └─ (empty)
-    "#,
-    false,
-  );
-}
-
-#[test]
 fn _0001_1() {
   let scope = scope!();
   accept(

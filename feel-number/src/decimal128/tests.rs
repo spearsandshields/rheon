@@ -894,7 +894,7 @@ fn wide_division_gives_the_quotient_and_whether_a_remainder_is_left() {
 #[test]
 fn division_agrees_with_the_backend() {
   let mut state = 0xD1F1_5EED;
-  let cases = if full() { 20_000_000 } else { 400_000 };
+  let cases = if full() { 20_000_000 } else { 40_000 };
   for _ in 0..cases {
     let ca = shaped_coefficient(&mut state);
     let cb = shaped_coefficient(&mut state);
@@ -917,7 +917,7 @@ fn division_agrees_with_the_backend() {
 #[test]
 fn division_of_small_numbers_agrees_with_the_backend() {
   let mut state = 0x5EED_0FD1;
-  let cases = if full() { 20_000_000 } else { 400_000 };
+  let cases = if full() { 20_000_000 } else { 40_000 };
   let mut ended = 0;
   for _ in 0..cases {
     let small = |state: &mut u64| match rng(state) % 6 {

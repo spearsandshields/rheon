@@ -1581,8 +1581,17 @@ mod tests {
     context.to_string()
   }
 
+  /// On wasm32 a tenth of the cases: they are those of the native run, with the same seeds,
+  /// and that run holds what the reader reads. This one holds that a pointer of 32 bits
+  /// changes nothing.
   fn cases() -> usize {
-    if std::env::var_os("RHEON_FULL_TESTS").is_some() { 400_000 } else { 20_000 }
+    if std::env::var_os("RHEON_FULL_TESTS").is_some() {
+      400_000
+    } else if cfg!(target_arch = "wasm32") {
+      2_000
+    } else {
+      20_000
+    }
   }
 
   /// What the reader reads is what the conversion through the tree reads, with the same warnings

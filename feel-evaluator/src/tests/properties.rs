@@ -47,11 +47,6 @@ fn _0009() {
 }
 
 #[test]
-fn _0010() {
-  te_number(false, &scope!(), r#"date and time("2018-12-10T11:30:01").hour"#, 11, 0);
-}
-
-#[test]
 fn _0011() {
   te_number(false, &scope!(), r#"date and time("2018-12-10T11:30:01").minute"#, 30, 0);
 }

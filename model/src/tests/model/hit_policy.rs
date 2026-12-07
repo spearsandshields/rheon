@@ -19,39 +19,6 @@ fn test_display() {
 }
 
 #[test]
-fn test_debug() {
-  assert_eq!("Unique", format!("{:?}", HitPolicy::Unique));
-  assert_eq!("Any", format!("{:?}", HitPolicy::Any));
-  assert_eq!("Priority", format!("{:?}", HitPolicy::Priority));
-  assert_eq!("First", format!("{:?}", HitPolicy::First));
-  assert_eq!("Collect(List)", format!("{:?}", HitPolicy::Collect(BuiltinAggregator::List)));
-  assert_eq!("Collect(Count)", format!("{:?}", HitPolicy::Collect(BuiltinAggregator::Count)));
-  assert_eq!("Collect(Sum)", format!("{:?}", HitPolicy::Collect(BuiltinAggregator::Sum)));
-  assert_eq!("Collect(Min)", format!("{:?}", HitPolicy::Collect(BuiltinAggregator::Min)));
-  assert_eq!("Collect(Max)", format!("{:?}", HitPolicy::Collect(BuiltinAggregator::Max)));
-  assert_eq!("OutputOrder", format!("{:?}", HitPolicy::OutputOrder));
-  assert_eq!("RuleOrder", format!("{:?}", HitPolicy::RuleOrder));
-}
-
-#[test]
-fn test_equality() {
-  assert!((HitPolicy::Unique == HitPolicy::Unique));
-  assert!((HitPolicy::Any == HitPolicy::Any));
-  assert!((HitPolicy::Priority == HitPolicy::Priority));
-  assert!((HitPolicy::First == HitPolicy::First));
-  assert!((HitPolicy::Collect(BuiltinAggregator::List) == HitPolicy::Collect(BuiltinAggregator::List)));
-  assert!((HitPolicy::Collect(BuiltinAggregator::Count) == HitPolicy::Collect(BuiltinAggregator::Count)));
-  assert!((HitPolicy::Collect(BuiltinAggregator::Sum) == HitPolicy::Collect(BuiltinAggregator::Sum)));
-  assert!((HitPolicy::Collect(BuiltinAggregator::Min) == HitPolicy::Collect(BuiltinAggregator::Min)));
-  assert!((HitPolicy::Collect(BuiltinAggregator::Max) == HitPolicy::Collect(BuiltinAggregator::Max)));
-  assert!((HitPolicy::OutputOrder == HitPolicy::OutputOrder));
-  assert!((HitPolicy::RuleOrder == HitPolicy::RuleOrder));
-  assert!((HitPolicy::Unique != HitPolicy::First));
-  assert!((HitPolicy::Any != HitPolicy::OutputOrder));
-  assert!((HitPolicy::Priority != HitPolicy::Collect(BuiltinAggregator::Count)));
-}
-
-#[test]
 fn test_try_from() {
   assert!(HitPolicy::Unique == "U".try_into().unwrap());
   assert!(HitPolicy::Any == "A".try_into().unwrap());

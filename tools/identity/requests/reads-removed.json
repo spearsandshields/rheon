@@ -1,0 +1,20 @@
+[
+  {
+    "op": "evaluate",
+    "reads": true,
+    "expression": "if applicant.income = null then 0 else sum(loans[item.active].payment) / applicant.income",
+    "context": { "applicant": { "income": null }, "loans": [ { "active": true, "payment": 120 } ] }
+  },
+  {
+    "op": "evaluateAll",
+    "reads": true,
+    "context": { "a": 1, "b": { "c": 2 } },
+    "evaluations": [ { "id": "sum", "expression": "a + 1" }, { "id": "member", "expression": "b.c" } ]
+  },
+  {
+    "op": "evaluateEach",
+    "reads": true,
+    "expression": "a + 1",
+    "entries": [ { "id": "one", "context": { "a": 1 } }, { "id": "null", "context": { "a": null } } ]
+  }
+]

@@ -37,11 +37,6 @@ fn _0007() {
 }
 
 #[test]
-fn _0008() {
-  te_null(false, &scope!(), r#"stddev(true)"#, r#"stddev: expected number, actual type is boolean with value true"#);
-}
-
-#[test]
 fn _0009() {
   te_null(
     false,

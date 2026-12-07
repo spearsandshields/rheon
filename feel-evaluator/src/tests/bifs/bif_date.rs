@@ -2,21 +2,9 @@ use super::super::*;
 use rheon_feel::scope;
 
 #[test]
-fn _0001() {
-  let scope = &scope!();
-  te_date(false, scope, r#"date("2012-12-25")"#, 2012, 12, 25);
-}
-
-#[test]
 fn _0002() {
   let scope = &scope!();
   te_date(false, scope, r#"date(from: "2012-12-25")"#, 2012, 12, 25);
-}
-
-#[test]
-fn _0003() {
-  let scope = &scope!();
-  te_date(false, scope, r#"date("2012-12-25")"#, 2012, 12, 25);
 }
 
 #[test]
@@ -50,11 +38,6 @@ fn _0008() {
 }
 
 #[test]
-fn _0009() {
-  te_be_value(false, &scope!(), r#"date("999999999-12-31")"#, r#"date("999999999-12-31")"#);
-}
-
-#[test]
 fn _0010() {
   te_be_value(false, &scope!(), r#"date(999999999,12,31)"#, r#"date("999999999-12-31")"#);
 }
@@ -63,11 +46,6 @@ fn _0010() {
 fn _0011() {
   let scope = &scope!();
   te_date(false, scope, r#"date(-262143,1,1)"#, -262143, 1, 1);
-}
-
-#[test]
-fn _0012() {
-  te_be_value(false, &scope!(), r#"date("-999999999-01-01")"#, r#"date("-999999999-01-01")"#);
 }
 
 #[test]

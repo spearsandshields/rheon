@@ -120,6 +120,9 @@ fn cost_of_a_long_list(expression: &str, item: impl Fn(i64) -> Value) -> (i64, i
     assert_eq!(Value::Number(len.into()), value, "{expression}");
     (allocations as i64, bytes as i64)
   };
+  // what the process allocates once, at its first evaluation, is no cost of an item: without
+  // this evaluation the test holds only when another test of the program ran before it
+  measure(vec![item(0)]);
   let (long_allocations, long_bytes) = measure((0..10_000).map(&item).collect());
   let (one_allocations, one_bytes) = measure(vec![item(0)]);
   (long_allocations - one_allocations, long_bytes - one_bytes)
@@ -243,6 +246,9 @@ fn cost_of_iterations(expression: &str) -> (i64, i64) {
     let (_, bytes) = bytes_allocated_by(|| evaluator(&scope));
     ((ALLOCATIONS.with(Cell::get) - allocations) as i64, bytes as i64)
   };
+  // what the process allocates once, at its first evaluation, is no cost of an iteration:
+  // without this evaluation the test holds only when another test of the program ran before it
+  measure(1);
   let (many, one) = (measure(10_000), measure(1));
   (many.0 - one.0, many.1 - one.1)
 }
@@ -317,6 +323,9 @@ fn a_function_of_the_host_invoked_in_a_walk_holds_no_copy_of_its_results() {
     assert_eq!(Value::Number(n.into()), value);
     ((ALLOCATIONS.with(Cell::get) - allocations) as i64, bytes as i64)
   };
+  // what the process allocates once, at its first evaluation, is no cost of an iteration:
+  // without this evaluation the test holds only when another test of the program ran before it
+  measure(1);
   let (many, one) = (measure(10_000), measure(1));
   let (allocations, bytes) = (many.0 - one.0, many.1 - one.1);
   // 30,009 allocations and 12,665,583 bytes measured (3 allocations and about 1 KiB an

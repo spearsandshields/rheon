@@ -273,7 +273,7 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
     );
   }
   let mut warnings = unknown_fields(&req);
-  let (scope, written) = prepare_scope_written(req, unread, dialect, &mut warnings, false)?;
+  let (scope, written) = prepare_scope_written(req, unread, dialect, &mut warnings)?;
   let positioned = parse_positioned(&scope, dialect.rule(), &expression).map_err(|e| {
     let diagnostics = editor::diagnostics(&scope, &expression, dialect.rule());
     Failure::new("syntax-error", syntax_message(&e.to_string()), Some(diagnostics))
@@ -513,15 +513,8 @@ pub(super) fn explain(mut req: Map<String, Json>, unread: Unread, started: Insta
         call: &call_number,
       };
       if evaluated.is_none() {
-        let program = Program {
-          evaluator: prepare_traced(positioned.tree(), language, &tracing),
-          seeing: None,
-        };
-        let scoped = Scoped {
-          scope: &scope,
-          given: Given::Data,
-        };
-        let (answer, trace) = recording(plan, || answered(scoped, None, &program, error_mode, max_steps, warnings.clone(), started));
+        let evaluator = prepare_traced(positioned.tree(), language, &tracing);
+        let (answer, trace) = recording(plan, || answered(&scope, None, &evaluator, error_mode, max_steps, warnings.clone(), started));
         match answer {
           // a limit that the evaluation which follows the nulls meets (the steps left) leaves
           // the answer of the evaluation of the request, and so does a trace that is not whole

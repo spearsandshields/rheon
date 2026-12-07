@@ -1,2 +1,0 @@
-# literals: 390 cases at full size, one digest of all
-5cc63f5024b24ca8

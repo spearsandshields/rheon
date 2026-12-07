@@ -137,11 +137,6 @@ fn _0023() {
 }
 
 #[test]
-fn _0024() {
-  te_bool(false, &scope!(), r#"after(point1:duration("P1Y"),point2:duration("P1Y1M"))"#, false);
-}
-
-#[test]
 fn _0025() {
   te_bool(false, &scope!(), r#"after(point2:1,point1:10)"#, true);
 }

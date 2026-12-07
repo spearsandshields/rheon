@@ -40,7 +40,6 @@ mod instance_of;
 mod iterations;
 mod join;
 mod literal_at;
-mod literal_boolean;
 mod literal_number;
 mod multiline;
 mod multiplication;
@@ -61,7 +60,6 @@ mod shared_values;
 mod some_expression;
 mod subtraction;
 mod types;
-mod unary_tests;
 mod values_used_again;
 mod various;
 
@@ -307,34 +305,6 @@ pub fn te_be_value(trace: bool, scope: &FeelScope, actual: &str, expected: &str)
   }
 }
 
-/// Utility function that tests evaluation to specified value represented by boxed expression.
-pub fn be_be_value(trace: bool, scope: &FeelScope, actual: &str, expected: &str) {
-  match rheon_feel_parser::parse_expression(scope, expected) {
-    Ok(node) => {
-      boxed_expression(trace, scope, actual, eval(scope, &node));
-    }
-    Err(reason) => {
-      println!("ERROR (REASON): {reason}");
-      panic!("te_value failed");
-    }
-  }
-}
-
-/// Utility function that takes a text parameter, evaluates the boxed expression
-/// represented by this text and compares the result with provided expected value.
-/// The result must be equal to expected value, otherwise an error is reported.
-pub fn boxed_expression(_trace: bool, scope: &FeelScope, text: &str, expected: Value) {
-  match rheon_feel_parser::parse_expression(scope, text) {
-    Ok(node) => {
-      assert_eq!(eval(scope, &node), expected);
-    }
-    Err(reason) => {
-      println!("ERROR: {reason}");
-      panic!("boxed_expression failed");
-    }
-  }
-}
-
 /// Utility function that takes a text parameter, evaluates the textual expression
 /// represented by this text and compares the result with provided expected value.
 /// The result must be equal to expected value, otherwise an error is reported.
@@ -347,21 +317,6 @@ fn textual_expression(_trace: bool, scope: &FeelScope, text: &str, expected: Val
     }
     Err(reason) => {
       panic!("parsing textual expression failed with reason: {}", reason);
-    }
-  }
-}
-
-/// Utility function that checks if unary tests are correctly parsed.
-pub fn valid_unary_tests(_trace: bool, scope: &FeelScope, text: &str) {
-  match rheon_feel_parser::parse_unary_tests(scope, text) {
-    Ok(node) => {
-      let evaluator = build_evaluator(&node);
-      if let v @ Value::Null(_) = evaluator(scope) {
-        panic!("evaluating unary tests failed, value: {}", v)
-      }
-    }
-    Err(reason) => {
-      panic!("parsing unary tests failed with reason: {}", reason);
     }
   }
 }

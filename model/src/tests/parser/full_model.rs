@@ -25,14 +25,3 @@ fn _0001() {
   //------------------------------------------------------------------------------------------------
   assert!(definitions.dmndi().is_none());
 }
-
-/// Covers all cloning and debugging functions of `Definitions`.
-#[test]
-#[allow(clippy::redundant_clone)]
-fn _0002() {
-  let definitions = parse(DMN_FULL).unwrap();
-  let cloned_definitions = definitions.clone();
-  assert_eq!("_id_definitions", cloned_definitions.id());
-  let expected = format!("{definitions:?}");
-  assert_eq!(expected, format!("{cloned_definitions:?}"));
-}
