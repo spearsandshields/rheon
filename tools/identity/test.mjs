@@ -607,6 +607,8 @@ test('the code of a failure and of a warning is left out of the comparison, the 
     strip({ ok: true, contextWarnings: [{ code: 'unknown-field', message: 'c' }], results: [{ ok: false, error: { kind: 'request', code: 'missing-field', message: 'e' } }, { ok: true, warnings: [{ code: 'no-input', message: 'w' }] }, 1] }, { op: 'evaluateAll' }),
     { ok: true, contextWarnings: [{ message: 'c' }], results: [{ ok: false, error: { kind: 'request', message: 'e' } }, { ok: true, warnings: [{ message: 'w' }] }, 1] },
   );
+  // the time of an entry is of the run, like the time of the response
+  assert.deepEqual(strip({ ok: true, elapsedMicros: 9, results: [{ ok: true, id: 'a', elapsedMicros: 4 }, 1] }, { op: 'evaluateEach' }), { ok: true, results: [{ ok: true, id: 'a' }, 1] });
   // the fields of the build go as before, and the response given is not changed
   const response = { ok: true, version: '1', engineCommit: 'c', elapsedMicros: 1, warnings: [{ code: 'x', message: 'w' }] };
   assert.deepEqual(strip(response, { op: 'info' }), { ok: true, warnings: [{ message: 'w' }] });
